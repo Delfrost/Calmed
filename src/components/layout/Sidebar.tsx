@@ -10,7 +10,6 @@ import {
   LayoutDashboard,
   Users,
   ClipboardList,
-  FileText,
   Calendar,
   FlaskConical,
   Receipt,
@@ -57,12 +56,6 @@ const navSections: NavSection[] = [
         label: 'Patient Queue',
         href: '/doctor',
         icon: ClipboardList,
-        roles: [UserRole.DOCTOR],
-      },
-      {
-        label: 'Prescription Pad',
-        href: '/doctor/prescription/patient-01',
-        icon: FileText,
         roles: [UserRole.DOCTOR],
       },
       {
@@ -347,7 +340,7 @@ export default function Sidebar({
                 const Icon = item.icon;
 
                 return (
-                  <li key={item.href}>
+                  <li key={`${item.href}-${item.label}`}>
                     <Link
                       href={item.href}
                       className={cn(

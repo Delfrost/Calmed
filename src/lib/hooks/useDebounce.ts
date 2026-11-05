@@ -1,6 +1,12 @@
-import { useDebounce as useDebounceLib } from 'use-debounce';
+import { useState, useEffect } from 'react';
 
 export function useDebounce<T>(value: T, delay: number): T {
-  const [debouncedValue] = useDebounceLib(value, delay);
+  const [debouncedValue, setDebouncedValue] = useState<T>(value);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedValue(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+
   return debouncedValue;
 }

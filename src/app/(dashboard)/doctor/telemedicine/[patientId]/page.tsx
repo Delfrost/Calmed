@@ -1,7 +1,9 @@
+import crypto from 'crypto';
 import PrescriptionPad from '@/components/prescription/PrescriptionPad';
 import Link from 'next/link';
-import { ArrowLeft, Video, Copy, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Video } from 'lucide-react';
 import TelemedicineJitsi from '@/components/telemedicine/TelemedicineJitsi';
+import CopyJoinLinkButton from '@/components/telemedicine/CopyJoinLinkButton';
 
 export const metadata = {
   title: 'Telemedicine Console — MedFlow',
@@ -15,9 +17,14 @@ interface TelemedicinePageProps {
 export default async function TelemedicinePage({ params }: TelemedicinePageProps) {
   const { patientId } = await params;
   
-  // Create a predictable room name based on the patient ID to share.
-  // In a real app, this would be a secure token-based UUID generated from the DB.
-  const roomName = `medflow-consult-${patientId}`;
+  // Deterministic, secure hashed room name to prevent predictable room enumeration
+  const secret = process.env.AUTH_SECRET || 'medflow-secret';
+  const roomHash = crypto
+    .createHash('sha256')
+    .update(`telemed-${patientId}-${secret}`)
+    .digest('hex')
+    .slice(0, 16);
+  const roomName = `medflow-${roomHash}`;
 
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-slate-50">
@@ -42,12 +49,7 @@ export default async function TelemedicinePage({ params }: TelemedicinePageProps
         </div>
 
         <div className="flex items-center gap-2">
-           <button 
-             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors"
-           >
-             <Copy className="h-3.5 w-3.5" />
-             Copy Join Link
-           </button>
+          <CopyJoinLinkButton />
         </div>
       </header>
 
@@ -60,7 +62,6 @@ export default async function TelemedicinePage({ params }: TelemedicinePageProps
 
         {/* Right Column: Prescription Pad (60%) */}
         <div className="flex-1 h-full overflow-y-auto relative">
-          {/* Note: PrescriptionPad handles its own max-width padding, so it scales nicely */}
           <PrescriptionPad patientId={patientId} />
         </div>
       </div>

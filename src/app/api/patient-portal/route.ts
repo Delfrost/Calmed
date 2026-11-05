@@ -10,46 +10,55 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Phone number is required' }, { status: 400 });
     }
 
-    // Clean up phone number (remove spaces, etc. to try matching loosely)
     const normalizedPhone = phone.trim();
+    const digitsOnly = normalizedPhone.replace(/\D/g, '');
 
-    // In a real app we'd use a strict OTP match, but for this demo, 
-    // we just find the patient with the provided phone number.
+    // Prevent loose substring enumeration; require valid phone length
+    if (digitsOnly.length < 10) {
+      return NextResponse.json(
+        { error: 'Valid phone number with at least 10 digits is required' },
+        { status: 400 }
+      );
+    }
+
+    // Exact phone match (matching exact input or sanitized formats)
     const patient = await prisma.patient.findFirst({
       where: {
-        phone: {
-          contains: normalizedPhone,
-        }
+        OR: [
+          { phone: normalizedPhone },
+          { phone: digitsOnly },
+          { phone: `+91${digitsOnly.slice(-10)}` },
+        ],
       },
       include: {
         clinic: {
-          select: { name: true, phone: true, email: true, address: true, logo: true }
+          select: { name: true, phone: true, email: true, address: true, logo: true },
         },
         prescriptions: {
           where: {
-            status: { not: 'DRAFT' } // Only show finalized prescriptions to patient
+            status: { not: 'DRAFT' }, // Only show finalized prescriptions to patient
           },
           orderBy: { createdAt: 'desc' },
           include: {
             doctor: {
-              include: { user: true }
+              include: { user: true },
             },
             items: {
-              include: { medicine: true }
+              include: { medicine: true },
             },
             labOrders: {
-              include: { labTest: true, report: true }
-            }
-          }
+              include: { labTest: true, report: true },
+            },
+          },
         },
         appointments: {
           orderBy: { date: 'desc' },
           take: 5,
           include: {
-            doctor: { include: { user: true } }
-          }
-        }
-      }
+            doctor: { include: { user: true } },
+          },
+        },
+      },
     });
 
     if (!patient) {

@@ -7,14 +7,20 @@ import { auth } from '@/lib/auth';
 // Can be called via cron job or triggered manually from receptionist billing screen.
 export async function POST(req: NextRequest) {
   const session = await auth();
-  if (!session?.user) {
+  const authHeader = req.headers.get('authorization');
+  const cronSecret = process.env.CRON_SECRET || process.env.AUTH_SECRET;
+  const isCronAuth = Boolean(authHeader && cronSecret && authHeader === `Bearer ${cronSecret}`);
+
+  if (!session?.user && !isCronAuth) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  const clinicId = session?.user?.clinicId || process.env.DEFAULT_CLINIC_ID || 'clinic-001';
 
   try {
     const activeAdmissions = await prisma.admission.findMany({
       where: {
-        clinicId: session.user.clinicId,
+        clinicId,
         status: 'ADMITTED',
         bedId: { not: null },
       },

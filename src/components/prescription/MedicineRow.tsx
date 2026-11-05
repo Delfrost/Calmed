@@ -49,10 +49,11 @@ function CompactInput({
       placeholder={placeholder}
       min={min}
       className={cn(
-        'w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm',
+        'w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs',
         'outline-none transition-all duration-150',
         'focus:border-blue-400 focus:ring-1 focus:ring-blue-100',
         'placeholder:text-slate-300',
+        type === 'number' && '[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none text-center',
         className
       )}
     />
@@ -78,12 +79,12 @@ export default function MedicineRow({
       )}
     >
       {/* Row number */}
-      <div className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-50 text-xs font-bold text-blue-600 self-start mt-0.5">
+      <div className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-50 text-xs font-bold text-blue-600 self-start lg:self-center">
         {index + 1}
       </div>
 
       {/* Content grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.5fr_0.8fr_1fr_0.8fr_0.5fr_1fr_auto_auto] gap-2 items-start">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,0.9fr)_minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,0.7fr)_minmax(0,1.4fr)_100px_36px] gap-2 items-start lg:items-center">
         {/* Medicine name (read-only) */}
         <div className="min-w-0">
           <p className="text-sm font-semibold text-slate-800 truncate">
@@ -95,7 +96,7 @@ export default function MedicineRow({
         </div>
 
         {/* Dosage */}
-        <div>
+        <div className="min-w-0">
           <label className="block text-[10px] font-medium text-slate-400 uppercase tracking-wider mb-0.5 lg:hidden">
             Dosage
           </label>
@@ -107,7 +108,7 @@ export default function MedicineRow({
         </div>
 
         {/* Frequency */}
-        <div>
+        <div className="min-w-0">
           <label className="block text-[10px] font-medium text-slate-400 uppercase tracking-wider mb-0.5 lg:hidden">
             Frequency
           </label>
@@ -115,7 +116,7 @@ export default function MedicineRow({
             value={item.frequency}
             onChange={(e) => onUpdate(index, 'frequency', e.target.value)}
             className={cn(
-              'w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm',
+              'w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs truncate',
               'outline-none transition-all duration-150',
               'focus:border-blue-400 focus:ring-1 focus:ring-blue-100',
               item.frequency === '' && 'text-slate-300'
@@ -133,7 +134,7 @@ export default function MedicineRow({
         </div>
 
         {/* Duration */}
-        <div>
+        <div className="min-w-0">
           <label className="block text-[10px] font-medium text-slate-400 uppercase tracking-wider mb-0.5 lg:hidden">
             Duration
           </label>
@@ -145,21 +146,21 @@ export default function MedicineRow({
         </div>
 
         {/* Quantity */}
-        <div>
+        <div className="min-w-0">
           <label className="block text-[10px] font-medium text-slate-400 uppercase tracking-wider mb-0.5 lg:hidden">
             Qty
           </label>
           <CompactInput
             type="number"
             min={1}
-            value={item.quantity}
+            value={item.quantity === 0 ? '' : item.quantity}
             onChange={(val) => onUpdate(index, 'quantity', parseInt(val) || 0)}
             placeholder="Qty"
           />
         </div>
 
         {/* Instructions */}
-        <div>
+        <div className="min-w-0">
           <label className="block text-[10px] font-medium text-slate-400 uppercase tracking-wider mb-0.5 lg:hidden">
             Instructions
           </label>
@@ -171,7 +172,7 @@ export default function MedicineRow({
         </div>
 
         {/* Stock indicator */}
-        <div className="flex items-center justify-center pt-1">
+        <div className="min-w-0 flex items-center justify-center">
           <StockIndicator
             stockStatus={item.stockStatus}
             quantity={item.availableStock}
@@ -179,12 +180,12 @@ export default function MedicineRow({
         </div>
 
         {/* Remove button */}
-        <div className="flex items-center justify-center pt-0.5">
+        <div className="min-w-0 flex items-center justify-center">
           <button
             type="button"
             onClick={() => onRemove(index)}
             className={cn(
-              'rounded-md p-1.5 text-slate-300 transition-all duration-150',
+              'rounded-md p-1.5 text-slate-400 transition-all duration-150',
               'hover:bg-red-50 hover:text-red-500',
               'opacity-0 group-hover:opacity-100 focus:opacity-100'
             )}

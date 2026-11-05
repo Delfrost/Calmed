@@ -78,7 +78,8 @@ export default function DashboardLayout({
     [UserRole.NURSE]: 'Sister Mary (Nursing Station)',
   };
 
-  const activeName = session?.user?.name || userNames[role];
+  // In multi-tab sandbox, match the persona of the portal currently being viewed
+  const activeName = (session?.user?.role === role ? session.user.name : null) || userNames[role];
 
   return (
     <div className="min-h-dvh bg-bg">

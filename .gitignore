@@ -24,6 +24,8 @@
 .DS_Store
 *.pem
 /.agents/
+graphify-out/
+brag-output/
 
 # debug
 npm-debug.log*

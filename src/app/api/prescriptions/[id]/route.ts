@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 
-// GET: Fetch a single prescription with all details
+// GET: Fetch a single prescription with all details (scoped to clinic)
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -15,8 +15,11 @@ export async function GET(
 
     const { id } = await params;
 
-    const prescription = await prisma.prescription.findUnique({
-      where: { id },
+    const prescription = await prisma.prescription.findFirst({
+      where: {
+        id,
+        patient: { clinicId: session.user.clinicId },
+      },
       include: {
         patient: true,
         doctor: {
@@ -66,8 +69,13 @@ export async function PATCH(
     const body = await req.json();
     const { status, diagnosis, notes, vitals, items, labOrders } = body;
 
-    // Verify prescription exists
-    const existing = await prisma.prescription.findUnique({ where: { id } });
+    // Verify prescription exists and belongs to this clinic
+    const existing = await prisma.prescription.findFirst({
+      where: {
+        id,
+        patient: { clinicId: session.user.clinicId },
+      },
+    });
     if (!existing) {
       return NextResponse.json({ error: 'Prescription not found' }, { status: 404 });
     }
@@ -194,7 +202,7 @@ export async function PATCH(
   }
 }
 
-// DELETE: Cancel a draft prescription
+// DELETE: Cancel a draft prescription (scoped to clinic)
 export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -207,7 +215,12 @@ export async function DELETE(
 
     const { id } = await params;
 
-    const existing = await prisma.prescription.findUnique({ where: { id } });
+    const existing = await prisma.prescription.findFirst({
+      where: {
+        id,
+        patient: { clinicId: session.user.clinicId },
+      },
+    });
     if (!existing) {
       return NextResponse.json({ error: 'Prescription not found' }, { status: 404 });
     }

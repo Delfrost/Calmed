@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 
-// GET: List prescriptions (filtered by doctorId, patientId, status)
+// GET: List prescriptions (scoped to clinic, filtered by doctorId, patientId, status)
 export async function GET(req: NextRequest) {
   try {
     const session = await auth();
@@ -19,10 +19,13 @@ export async function GET(req: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '20');
     const skip = (page - 1) * limit;
 
-    // Fetch single prescription by ID
+    // Fetch single prescription by ID with tenant check
     if (id) {
-      const prescription = await prisma.prescription.findUnique({
-        where: { id },
+      const prescription = await prisma.prescription.findFirst({
+        where: {
+          id,
+          patient: { clinicId: session.user.clinicId },
+        },
         include: {
           patient: true,
           doctor: { include: { user: true } },
@@ -42,8 +45,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ prescription });
     }
 
-    // List prescriptions with filters
-    const where: Record<string, unknown> = {};
+    // List prescriptions with clinic isolation
+    const where: Record<string, unknown> = {
+      patient: { clinicId: session.user.clinicId },
+    };
     if (patientId) where.patientId = patientId;
     if (doctorId) where.doctorId = doctorId;
     if (status) where.status = status;
@@ -96,12 +101,25 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { patientId, doctorId, appointmentId, diagnosis, notes, vitals, items, labOrders } = body;
 
-    if (!patientId || !doctorId) {
+    let effectiveDoctorId = session.user.doctorProfileId || doctorId;
+    if (!effectiveDoctorId) {
+      const defaultDoctor = await prisma.doctorProfile.findFirst({
+        where: { user: { clinicId: session.user.clinicId } },
+      });
+      effectiveDoctorId = defaultDoctor?.id;
+    }
+
+    if (!patientId || !effectiveDoctorId) {
       return NextResponse.json({ error: 'patientId and doctorId are required' }, { status: 400 });
     }
 
-    // Verify patient exists
-    const patient = await prisma.patient.findUnique({ where: { id: patientId } });
+    // Verify patient exists and belongs to current tenant
+    const patient = await prisma.patient.findFirst({
+      where: {
+        id: patientId,
+        clinicId: session.user.clinicId,
+      },
+    });
     if (!patient) {
       return NextResponse.json({ error: 'Patient not found' }, { status: 404 });
     }
@@ -111,7 +129,7 @@ export async function POST(req: NextRequest) {
       const rx = await tx.prescription.create({
         data: {
           patientId,
-          doctorId,
+          doctorId: effectiveDoctorId,
           appointmentId: appointmentId || null,
           status: 'DRAFT',
           diagnosis: diagnosis || null,

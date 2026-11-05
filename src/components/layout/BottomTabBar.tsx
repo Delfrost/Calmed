@@ -5,7 +5,6 @@ import { usePathname } from 'next/navigation';
 import { motion } from 'motion/react';
 import {
   ClipboardList,
-  FileText,
   Users,
   Calendar,
   FlaskConical,
@@ -21,6 +20,8 @@ import {
   HeartPulse,
   Activity,
   ArrowRightLeft,
+  BedDouble,
+  Scissors,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { UserRole } from '@/types';
@@ -38,8 +39,9 @@ interface TabItem {
 const tabsByRole: Record<UserRole, TabItem[]> = {
   [UserRole.DOCTOR]: [
     { label: 'Queue', href: '/doctor', icon: ClipboardList },
-    { label: 'Prescribe', href: '/doctor/prescription/patient-01', icon: FileText },
     { label: 'Records', href: '/doctor/patients', icon: Users },
+    { label: 'Ward', href: '/doctor/ipd', icon: BedDouble },
+    { label: 'OT', href: '/doctor/ipd/ot', icon: Scissors },
   ],
   [UserRole.RECEPTIONIST]: [
     { label: 'Queue', href: '/receptionist', icon: ClipboardList },
@@ -99,7 +101,7 @@ export default function BottomTabBar({ role }: BottomTabBarProps) {
 
           return (
             <Link
-              key={tab.href}
+              key={`${tab.href}-${tab.label}`}
               href={tab.href}
               className={cn(
                 'relative flex flex-col items-center justify-center gap-0.5',

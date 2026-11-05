@@ -29,8 +29,12 @@ export default auth((req) => {
     return NextResponse.redirect(new URL(redirectPath, req.url));
   }
 
-  // Role-based access control on protected routes
-  if (isProtected && session?.user) {
+  // Strict Role-based access control on protected routes:
+  // By default, multi-tab sandbox mode is enabled so different modules (doctor, receptionist,
+  // pharmacist, nurse, admin) can be kept open and tested simultaneously in separate tabs.
+  // Set ENABLE_STRICT_RBAC="true" in production environments to enforce rigid single-role bouncing.
+  const isStrictRBAC = process.env.ENABLE_STRICT_RBAC === 'true';
+  if (isStrictRBAC && isProtected && session?.user) {
     const role = session.user.role;
     const allowedPrefix = roleRouteMap[role];
     if (allowedPrefix && !pathname.startsWith(allowedPrefix)) {

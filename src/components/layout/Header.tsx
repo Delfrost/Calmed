@@ -138,8 +138,8 @@ export default function Header({ title, breadcrumbs = [] }: HeaderProps) {
     activeStaffSub = 'Head Ward Nurse';
   }
 
-  if (session?.user) {
-    activeRole = session.user.role;
+  // If authenticated user matches the current portal, show their logged-in details
+  if (session?.user && session.user.role === activeRole) {
     activeStaffName = session.user.name || `${session.user.firstName} ${session.user.lastName}`;
     if (activeRole === 'DOCTOR') {
       activeStaffSub = 'Consulting Doctor';

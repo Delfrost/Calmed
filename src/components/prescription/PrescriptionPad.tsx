@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect } from 'react';
+import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -15,6 +16,7 @@ import {
   X,
   Plus,
   Sparkles,
+  AlertCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import PatientHeader from '@/components/prescription/PatientHeader';
@@ -378,12 +380,12 @@ export default function PrescriptionPad({ patientId }: PrescriptionPadProps) {
       if (finalizeRes.ok) {
         alert('Prescription finalized and sent to pharmacy!');
         
-        // Auto-complete the patient\'s active queue token
+        // Auto-complete the patient's active queue token
         try {
           const queueRes = await fetch(`/api/queue?doctorId=${session.user.doctorProfileId}`);
           if (queueRes.ok) {
             const queueData = await queueRes.json();
-            const token = queueData.tokens.find((t: any) => t.patientId === patient.id && t.status !== 'COMPLETED');
+            const token = queueData.tokens?.find((t: any) => patient?.id && t.patientId === patient.id && t.status !== 'COMPLETED');
             if (token) {
               await fetch(`/api/queue/${token.id}`, {
                 method: 'PATCH',
@@ -457,7 +459,29 @@ export default function PrescriptionPad({ patientId }: PrescriptionPadProps) {
             vitals={vitals}
             onVitalsChange={setVitals}
           />
-        ) : null}
+        ) : (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-center shadow-sm">
+            <AlertCircle className="mx-auto h-8 w-8 text-amber-500 mb-2" />
+            <h3 className="text-base font-bold text-amber-900">Patient Record Not Found</h3>
+            <p className="text-sm text-amber-700 mt-1 max-w-md mx-auto">
+              No matching patient record was found for ID &ldquo;{patientId}&rdquo;. Please select an active patient from the queue or registry.
+            </p>
+            <div className="mt-4 flex justify-center gap-3">
+              <Link
+                href="/doctor"
+                className="px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 transition-colors shadow-sm"
+              >
+                Go to Patient Queue
+              </Link>
+              <Link
+                href="/doctor/patients"
+                className="px-4 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                View Patient Registry
+              </Link>
+            </div>
+          </div>
+        )}
 
         {/* Main content area */}
         <div className="mt-5 flex flex-col lg:flex-row gap-5">
@@ -525,16 +549,16 @@ export default function PrescriptionPad({ patientId }: PrescriptionPadProps) {
 
               {/* Column headers - visible on desktop */}
               {medicines.length > 0 && (
-                <div className="mb-2 hidden lg:grid grid-cols-[32px_1fr] gap-3">
+                <div className="mb-2 hidden lg:grid grid-cols-[32px_1fr] gap-3 px-3 border border-transparent">
                   <div />
-                  <div className="grid grid-cols-[1.5fr_0.8fr_1fr_0.8fr_0.5fr_1fr_auto_auto] gap-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="grid grid-cols-[minmax(0,1.8fr)_minmax(0,0.9fr)_minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,0.7fr)_minmax(0,1.4fr)_100px_36px] gap-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                     <span>Medicine</span>
                     <span>Dosage</span>
                     <span>Frequency</span>
                     <span>Duration</span>
                     <span>Qty</span>
                     <span>Instructions</span>
-                    <span>Stock</span>
+                    <span className="text-center">Stock</span>
                     <span />
                   </div>
                 </div>

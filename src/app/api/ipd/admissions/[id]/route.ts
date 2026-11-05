@@ -350,6 +350,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
         }
 
         updateData.status = 'DISCHARGED';
+        updateData.bedId = null;
         updateData.dischargedAt = new Date();
       }
 
