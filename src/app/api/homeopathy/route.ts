@@ -1,9 +1,11 @@
 import { createHmac, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Prisma } from '@prisma/client';
 import { auth } from '@/lib/auth';
 import { ApiError } from '@/lib/api-error';
 import { isHomeopathyDoctor } from '@/lib/homeopathy-demo';
-import { applyDraft, defaultReview, maxAudioBytes, maxSeconds, quotedText, roles, sections, type ReviewLine, type Segment } from '@/lib/homeopathy-transcript';
+import { applyDraft, defaultReview, maxAudioBytes, maxSeconds, quotedText, roles, sections, type ReviewLine, type Segment, type VoiceSample } from '@/lib/homeopathy-transcript';
 import { prisma } from '@/lib/prisma';
 import { consumeLimit } from '@/lib/rate-limit';
 import { parseObject, readLimitedBody, readLimitedBytes } from '@/lib/request-body';
@@ -33,6 +35,12 @@ async function handle(req: Request) {
   const id = url.searchParams.get('id');
   const action = url.searchParams.get('action');
   const patientId = url.searchParams.get('patient');
+  if (req.method === 'GET' && action === 'example') {
+    const wav = await readFile(join(process.cwd(), 'fixtures/homeopathy-rehearsal.wav'));
+    return new Response(new Uint8Array(wav), {
+      headers: { 'Content-Type': 'audio/wav', 'Content-Length': String(wav.length), 'Cache-Control': 'no-store' },
+    });
+  }
   if (req.method === 'GET' && !id) {
     const matches = await prisma.homeopathySession.findMany({
       where: { ...scope, patientId: patientId ?? '' }, select, orderBy: { createdAt: 'desc' }, take: 30,
@@ -101,6 +109,14 @@ async function handle(req: Request) {
   const body = parseObject(await readLimitedBody(req.body, 1_048_576));
   if (req.method === 'POST' && action === 'transcript') {
     const transcript = body.transcript as Segment[];
+    const samples = (body.voiceSamples ?? []) as VoiceSample[];
+    if (!Array.isArray(samples) || samples.length > 2 || samples.some((sample) =>
+      !sample || (sample.role !== 'Doctor' && sample.role !== 'Patient') ||
+      !Number.isFinite(sample.start) || !Number.isFinite(sample.end) || sample.start < 0 ||
+      sample.end > maxSeconds || sample.end - sample.start < 3 || sample.end - sample.start > 15
+    ) || (samples.length === 2 && (samples[0].role === samples[1].role || samples[0].end > samples[1].start))) {
+      throw new ApiError(400, 'Invalid voice samples.');
+    }
     if (!Array.isArray(transcript) || transcript.length > 2000 || transcript.some((line, index) =>
       !line || line.id !== index + 1 || !Number.isInteger(line.speaker) ||
       !Number.isFinite(line.start) || !Number.isFinite(line.end) || line.start < 0 || line.end < line.start ||
@@ -109,7 +125,7 @@ async function handle(req: Request) {
     if (session.transcript !== null) throw new ApiError(409, 'Transcript already saved.');
     const result = await prisma.homeopathySession.updateMany({
       where: { ...where, transcript: { equals: Prisma.DbNull }, audio: { not: null } },
-      data: { transcript: transcript.map(({ id, speaker, start, end, text }) => ({ id, speaker, start, end, text })), review: defaultReview(transcript), revision: { increment: 1 } },
+      data: { transcript: transcript.map(({ id, speaker, start, end, text }) => ({ id, speaker, start, end, text })), review: defaultReview(transcript, samples), revision: { increment: 1 } },
     });
     if (!result.count) throw new ApiError(409, 'Save the recording before the transcript.');
     return json(await prisma.homeopathySession.findFirst({ where, select }));

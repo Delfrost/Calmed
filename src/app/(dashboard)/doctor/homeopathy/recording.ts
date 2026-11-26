@@ -59,15 +59,27 @@ export async function speechSocket(ticket: string, update: SpeechUpdate, interru
 
 export async function openMicrophone(deviceId: string, onLevel: (value: number) => void, onChunk: (chunk: ArrayBuffer) => void, onEnded: () => void) {
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, ...(deviceId ? { deviceId: { exact: deviceId } } : {}), echoCancellation: false, autoGainControl: false },
+    audio: {
+      channelCount: { ideal: 1 },
+      ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+      echoCancellation: false,
+      autoGainControl: false,
+      noiseSuppression: true,
+    },
   });
-  const context = new AudioContext();
+  let context: AudioContext;
+  try { context = new AudioContext({ sampleRate }); }
+  catch { context = new AudioContext(); }
   try {
     await context.audioWorklet.addModule('/homeopathy-audio.js');
     await context.resume();
     const node = new AudioWorkletNode(context, 'calmed-capture');
     const input = context.createMediaStreamSource(stream);
-    input.connect(node).connect(context.destination);
+    const highPass = context.createBiquadFilter();
+    highPass.type = 'highpass';
+    highPass.frequency.value = 65;
+    highPass.Q.value = Math.SQRT1_2;
+    input.connect(highPass).connect(node).connect(context.destination);
     const acknowledgements = new Map<string, () => void>();
     node.port.onmessage = ({ data }) => {
       if (typeof data === 'number') onLevel(data);
@@ -87,6 +99,8 @@ export async function openMicrophone(deviceId: string, onLevel: (value: number) 
         stream.getTracks().forEach((track) => track.stop());
         node.port.close();
         input.disconnect();
+        highPass.disconnect();
+        node.disconnect();
         void context.close();
       },
     };

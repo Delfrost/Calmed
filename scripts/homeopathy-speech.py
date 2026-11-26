@@ -9,6 +9,9 @@ from urllib.parse import parse_qs
 # CTranslate2 auto-selects CUDA if it sees an NVIDIA GPU, even when the CUDA
 # runtime DLLs are missing. CPU is the verified baseline for the Windows demo.
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "-1")
+# Keep the diarizer's thread pool from starving the recognizer on a laptop.
+os.environ.setdefault("OMP_NUM_THREADS", "4")
+os.environ.setdefault("MKL_NUM_THREADS", "4")
 
 import uvicorn
 from whisperlivekit import parse_args
@@ -20,6 +23,8 @@ if len(secret) < 32:
 
 origins = {b"http://localhost:3000", b"http://127.0.0.1:3000"}
 used = {}
+HINGLISH_MODEL = "MSpider3/whisper-hindi2hinglish-swift-ct2"
+HINGLISH_REVISION = "484362f23d657c07c2762ce1c52d7b4a7ab49d25"
 
 
 def authorized(scope):
@@ -81,13 +86,28 @@ if __name__ == "__main__":
     config.max_concurrent_sessions = 1
     if not config.pcm_input:
         raise SystemExit("Start the speech service with --pcm-input.")
+    profile = os.environ.get("HOMEOPATHY_ASR_PROFILE", "hinglish")
+    if profile not in {"hinglish", "whisper"}:
+        raise SystemExit("Set HOMEOPATHY_ASR_PROFILE to hinglish or whisper.")
+    if profile == "hinglish":
+        from huggingface_hub import snapshot_download
+
+        config.backend = "faster-whisper"
+        config.backend_policy = "localagreement"
+        config.model_path = snapshot_download(
+            HINGLISH_MODEL, revision=HINGLISH_REVISION,
+            allow_patterns=["*.json", "*.txt", "model.bin"],
+        )
+        # The model uses the English decoder token for mixed speech and writes
+        # Hindi phonetically in Latin script. No mid-sentence language guesses.
+        config.lan = "en"
     app = create_app(config)
     upstream_lifespan = app.router.lifespan_context
 
     @asynccontextmanager
     async def lifespan(application):
         async with upstream_lifespan(application):
-            if config.backend == "faster-whisper":
+            if config.backend == "faster-whisper" and profile == "whisper":
                 # The pinned LocalAgreement adapter forwards these options to
                 # faster-whisper. Detect language within the recording too.
                 application.state.transcription_engine.asr.transcribe_kargs["multilingual"] = True

@@ -9,6 +9,7 @@ export const sections = [
 export const roles = ['Unconfirmed', 'Doctor', 'Patient'] as const;
 export type SpeakerRole = typeof roles[number];
 export type Segment = { id: number; speaker: number; start: number; end: number; text: string };
+export type VoiceSample = { role: 'Doctor' | 'Patient'; start: number; end: number };
 export type ReviewLine = { id: number; speaker: SpeakerRole; correction: string | null; section: number | null };
 export type SavedSession = {
   id: string; transcript: Segment[] | null; review: ReviewLine[] | null;
@@ -38,8 +39,30 @@ export function quotedText(segment: Segment, review?: ReviewLine) {
   return review?.correction ?? segment.text;
 }
 
-export function defaultReview(segments: Segment[]): ReviewLine[] {
-  return segments.map(({ id }) => ({ id, speaker: 'Unconfirmed', correction: null, section: sections.length - 1 }));
+function overlap(a: { start: number; end: number }, b: { start: number; end: number }) {
+  return Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start));
+}
+
+export function defaultReview(segments: Segment[], samples: VoiceSample[] = []): ReviewLine[] {
+  const suggestions = samples.map((sample) => {
+    const coverage = new Map<number, number>();
+    for (const line of segments) {
+      if (line.speaker < 1) continue;
+      coverage.set(line.speaker, (coverage.get(line.speaker) ?? 0) + overlap(sample, line));
+    }
+    const [[speaker, seconds] = [0, 0], [, competitor] = [0, 0]] = [...coverage].sort((a, b) => b[1] - a[1]);
+    return { role: sample.role, speaker: seconds >= 1 && seconds > 2 * competitor ? speaker : 0 };
+  });
+  return segments.map((line) => {
+    // Sortformer's acoustic speaker tracks remain the source of speaker IDs.
+    // A sample names a track only when its speech is clearly dominated by one track.
+    const candidates = suggestions.filter(({ speaker }) => speaker > 0 && speaker === line.speaker);
+    const sampleOnly = samples.some((sample) => overlap(sample, line) >= 0.85 * Math.max(line.end - line.start, 0.1));
+    return {
+      id: line.id, speaker: candidates.length === 1 ? candidates[0].role : 'Unconfirmed',
+      correction: null, section: sampleOnly ? null : sections.length - 1,
+    };
+  });
 }
 
 export function applyDraft(review: ReviewLine[], draft: unknown): ReviewLine[] {

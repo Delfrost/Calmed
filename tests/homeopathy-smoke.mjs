@@ -34,8 +34,12 @@ async function verifySpeech(ticket, pcm) {
       }
     });
   });
-  assert.ok(updates.some((line) => line.text && line.speaker > 0 && line.start && line.end));
-  console.log('WhisperLiveKit finalized the synthetic fixture with timestamps and speaker indices.');
+  const spoken = updates.filter((line) => line.text && line.speaker > 0 && line.start && line.end);
+  assert.ok(new Set(spoken.map((line) => line.speaker)).size >= 2, 'The two reference voices should get distinct acoustic tracks.');
+  const words = spoken.map((line) => line.text).join(' ');
+  assert.match(words, /microphone|normally/i);
+  assert.match(words, /\b(aap|thakaan|hafte|hafton|subah)\b|[\u0900-\u097F]/i);
+  console.log('The synthetic consultation produced English and Hindi text on two distinct acoustic tracks.');
 }
 
 async function request(path, { role = 'public', method = 'GET', body, status = 200, headers = {} } = {}) {
@@ -86,7 +90,7 @@ const created = await (await request(`${api}?patient=${patient}`, { role: 'docto
 const session = `${api}?id=${created.id}`;
 const audio = `${session}&action=audio`;
 try {
-  const fixture = await readFile(new URL('../public/homeopathy-rehearsal.wav', import.meta.url));
+  const fixture = await readFile(new URL('../fixtures/homeopathy-rehearsal.wav', import.meta.url));
   const records = JSON.parse(await readFile(new URL('../src/lib/homeopathy-rehearsal.json', import.meta.url), 'utf8'));
   const transcript = records.map(({ id, speaker, start, end, text }) => ({ id, speaker, start, end, text }));
   if (process.env.HOMEOPATHY_SMOKE_SPEECH === 'true') {

@@ -61,6 +61,26 @@ test('Homeopathy drafts select passages without changing transcript words', () =
   assert.throws(() => applyDraft(review, { passages: [{ id: 1, section: null }, { id: 3, section: 3 }] }), /Unknown/);
 });
 
+test('voice samples name distinct acoustic tracks independently of pauses and turn order', () => {
+  const lines = [
+    { id: 1, speaker: 7, start: 0, end: 4, text: 'Patient voice sample' },
+    { id: 2, speaker: 2, start: 4, end: 8, text: 'Doctor voice sample' },
+    { id: 3, speaker: 7, start: 8, end: 12, text: 'Patient answers in English' },
+    { id: 4, speaker: 7, start: 12, end: 16, text: 'फिर हिंदी में, same voice' },
+    { id: 5, speaker: -1, start: 16, end: 17, text: 'Unclear overlap' },
+    { id: 6, speaker: 2, start: 17, end: 19, text: 'Follow-up question' },
+  ];
+  const samples = [
+    { role: 'Patient', start: 0, end: 4 },
+    { role: 'Doctor', start: 4, end: 8 },
+  ] as const;
+  const review = defaultReview(lines, [...samples]);
+  assert.deepEqual(review.map(({ speaker }) => speaker), ['Patient', 'Doctor', 'Patient', 'Patient', 'Unconfirmed', 'Doctor']);
+  assert.deepEqual(review.slice(0, 2).map(({ section }) => section), [null, null]);
+  assert.ok(review.slice(2).every(({ section }) => section !== null));
+  assert.equal(defaultReview(lines.map((line) => ({ ...line, speaker: 7 })), [...samples])[2].speaker, 'Unconfirmed');
+});
+
 test('microphone worklet preserves sample-based duration across pauses at 44.1 and 48 kHz', () => {
   for (const inputRate of [44100, 48000]) {
     const events: unknown[] = [];
