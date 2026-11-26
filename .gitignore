@@ -50,3 +50,5 @@ next-env.d.ts
 /backups/
 /test-output/
 *.dump
+/.venv-homeopathy/
+__pycache__/

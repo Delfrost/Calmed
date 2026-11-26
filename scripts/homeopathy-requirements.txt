@@ -1,0 +1,2 @@
+whisperlivekit[diarization-sortformer]==0.2.28
+faster-whisper==1.2.1

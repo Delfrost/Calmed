@@ -212,6 +212,7 @@ model Clinic {
   invoices     Invoice[]
   payouts      DoctorPayout[]
   billingReceipts BillingReceipt[]
+  homeopathySessions HomeopathySession[]
 
   // IPD Relations
   wards        Ward[]
@@ -278,6 +279,7 @@ model DoctorProfile {
   prescriptions Prescription[]
   queueTokens   QueueToken[]
   payouts       DoctorPayout[]
+  homeopathySessions HomeopathySession[]
 
   // IPD Relations
   admittedPatients   Admission[] @relation("AdmittingDoctor")
@@ -325,6 +327,7 @@ model Patient {
   invoices       Invoice[]
   refillReminders RefillReminder[]
   portalAccess PatientPortalAccess[]
+  homeopathySessions HomeopathySession[]
 
   // IPD Relations
   admissions     Admission[]
@@ -371,6 +374,24 @@ model Appointment {
   @@index([doctorId])
   @@index([date])
   @@index([status])
+}
+
+model HomeopathySession {
+  id           String   @id @default(cuid())
+  clinicId     String
+  clinic       Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  doctorId     String
+  doctor       DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  patientId    String
+  patient      Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  transcript   Json?
+  review       Json?
+  audio        Bytes?
+  approvedAt   DateTime?
+  createdAt    DateTime @default(now())
+  revision     Int      @default(0)
+
+  @@index([clinicId, doctorId, patientId, createdAt])
 }
 
 model QueueToken {

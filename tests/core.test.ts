@@ -16,6 +16,81 @@ import { readLimitedBody, readLimitedBytes, parseObject } from '../src/lib/reque
 import { validateNewPassword } from '../src/lib/password';
 import { assertProductionSecret } from '../src/lib/auth-secret';
 import { generateMARSchedule } from '../src/lib/medication-schedule';
+import { applyDraft, defaultReview, quotedText, snapshot } from '../src/lib/homeopathy-transcript';
+import { demoClinic, demoDoctor, isHomeopathyDoctor } from '../src/lib/homeopathy-demo';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+
+test('Homeopathy access requires the designated doctor, demo clinic and disposable database', () => {
+  const oldFlag = process.env.HOMEOPATHY_DEMO_ENABLED;
+  const oldUrl = process.env.DATABASE_URL;
+  const doctor = { id: demoDoctor, clinicId: demoClinic, role: 'DOCTOR', doctorProfileId: demoDoctor };
+  try {
+    process.env.DATABASE_URL = 'postgresql://localhost/calmed_test';
+    process.env.HOMEOPATHY_DEMO_ENABLED = 'true';
+    assert.equal(isHomeopathyDoctor(doctor), true);
+    assert.equal(isHomeopathyDoctor({ ...doctor, role: 'RECEPTIONIST' }), false);
+    assert.equal(isHomeopathyDoctor({ ...doctor, clinicId: 'another' }), false);
+    assert.equal(isHomeopathyDoctor({ ...doctor, id: 'another' }), false);
+    process.env.DATABASE_URL = 'postgresql://localhost/production';
+    assert.equal(isHomeopathyDoctor(doctor), false);
+    process.env.DATABASE_URL = 'postgresql://localhost/calmed_test';
+    process.env.HOMEOPATHY_DEMO_ENABLED = 'false';
+    assert.equal(isHomeopathyDoctor(doctor), false);
+  } finally {
+    if (oldFlag === undefined) delete process.env.HOMEOPATHY_DEMO_ENABLED;
+    else process.env.HOMEOPATHY_DEMO_ENABLED = oldFlag;
+    if (oldUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = oldUrl;
+  }
+});
+
+test('Homeopathy drafts select passages without changing transcript words', () => {
+  const lines = snapshot([
+    { speaker: -2, start: '0:00:00', end: '0:00:02', text: null },
+    { speaker: 1, start: '0:00:02.250', end: '0:00:04', text: 'How did you sleep?' },
+    { speaker: 2, start: '0:00:04', end: '0:00:09', text: 'नहीं, I did not sleep.' },
+  ]);
+  const review = defaultReview(lines);
+  const draft = applyDraft(review, { passages: [{ id: 2, section: 3, text: 'Made up' }, { id: 1, section: 3 }] });
+  assert.equal(lines[0].start, 2.25);
+  assert.equal(draft[0].section, 3);
+  assert.equal(quotedText(lines[1], draft[1]), 'नहीं, I did not sleep.');
+  assert.equal(quotedText(lines[1], { ...draft[1], correction: 'नहीं, I did not sleep well.' }), 'नहीं, I did not sleep well.');
+  assert.throws(() => applyDraft(review, { passages: [{ id: 1, section: null }] }), /Incomplete/);
+  assert.throws(() => applyDraft(review, { passages: [{ id: 1, section: null }, { id: 3, section: 3 }] }), /Unknown/);
+});
+
+test('microphone worklet preserves sample-based duration across pauses at 44.1 and 48 kHz', () => {
+  for (const inputRate of [44100, 48000]) {
+    const events: unknown[] = [];
+    class Processor {
+      port: { postMessage: (value: unknown) => void; onmessage: (event: { data: string }) => void } = {
+        postMessage: (value) => { events.push(value); }, onmessage: () => {},
+      };
+    }
+    let Capture: (new () => Processor & { process: (inputs: Float32Array[][]) => void }) | undefined;
+    runInNewContext(readFileSync('public/homeopathy-audio.js', 'utf8'), {
+      Int16Array, AudioWorkletProcessor: Processor, sampleRate: inputRate,
+      registerProcessor: (_name: string, implementation: typeof Capture) => { Capture = implementation; },
+    });
+    const capture = new Capture!();
+    const push = (samples: number) => {
+      for (let offset = 0; offset < samples; offset += 128) {
+        capture.process([[new Float32Array(Math.min(128, samples - offset)).fill(0.5)]]);
+      }
+    };
+    capture.port.onmessage({ data: 'resume' });
+    push(inputRate + 47);
+    capture.port.onmessage({ data: 'pause' });
+    push(inputRate * 3);
+    capture.port.onmessage({ data: 'resume' });
+    push(inputRate - 47);
+    capture.port.onmessage({ data: 'finish' });
+    assert.equal(events.filter((value) => value instanceof ArrayBuffer).reduce((sum, chunk) => sum + chunk.byteLength, 0), 64000);
+    assert.equal(events.at(-1), 'finish');
+  }
+});
 
 test('body limits count streamed bytes without trusting content-length', async () => {
   const bytes = new TextEncoder().encode('éé');

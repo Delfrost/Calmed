@@ -4,6 +4,7 @@ import { compare } from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { consumeLimit } from '@/lib/rate-limit';
 import { assertProductionSecret } from '@/lib/auth-secret';
+import { demoClinic, homeopathyEnabled } from '@/lib/homeopathy-demo';
 
 // ---------------------------------------------------------------------------
 // Module augmentation — extend NextAuth types with our custom fields
@@ -66,7 +67,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           include: { doctorProfile: true },
         });
 
-        if (!user || !user.isActive) return null;
+        if (!user || !user.isActive || (user.clinicId === demoClinic && !homeopathyEnabled())) return null;
 
         const isValid = await compare(
           credentials.password as string,
@@ -104,7 +105,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.doctorProfileId = user.doctorProfileId;
       } else if (token.sub) {
         const current = await prisma.user.findUnique({ where: { id: token.sub }, select: { isActive: true, role: true, clinicId: true } });
-        if (!current?.isActive || current.role !== token.role || current.clinicId !== token.clinicId) return null;
+        if (!current?.isActive || current.role !== token.role || current.clinicId !== token.clinicId ||
+          (current.clinicId === demoClinic && !homeopathyEnabled())) return null;
       }
       return token;
     },

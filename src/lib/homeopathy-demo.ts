@@ -1,0 +1,18 @@
+import { isDisposableDatabase } from './demo-database';
+
+export const demoClinic = 'jeevandeep-demo';
+export const demoDoctor = 'jeevandeep-demo-doctor';
+export const demoReceptionist = 'jeevandeep-demo-reception';
+export const demoDoctorEmail = 'homeopathy@example.test';
+export const demoReceptionEmail = 'jeevandeep-reception@example.test';
+export const demoPassword = 'calmed-homeopathy-demo';
+
+export function homeopathyEnabled() {
+  return process.env.HOMEOPATHY_DEMO_ENABLED === 'true' &&
+    isDisposableDatabase(process.env.DATABASE_URL);
+}
+
+export function isHomeopathyDoctor(user?: { id: string; clinicId: string; role: string; doctorProfileId: string | null }) {
+  return homeopathyEnabled() && user?.id === demoDoctor && user.clinicId === demoClinic &&
+    user.role === 'DOCTOR' && user.doctorProfileId === demoDoctor;
+}

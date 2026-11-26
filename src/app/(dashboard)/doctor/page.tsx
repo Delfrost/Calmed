@@ -1,6 +1,7 @@
 'use client';
 
 import { onCheckIn } from '@/lib/check-in-events';
+import { demoClinic, demoDoctor } from '@/lib/homeopathy-demo';
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -85,6 +86,7 @@ export default function DoctorDashboard() {
     timestamp?: string;
   } | null>(null);
   const { data: session } = useSession();
+  const homeopathyDoctor = session?.user.id === demoDoctor && session.user.clinicId === demoClinic;
 
   // Admission request modal states
   const [admittingPatient, setAdmittingPatient] = useState<{ id: string; name: string } | null>(null);
@@ -179,6 +181,9 @@ export default function DoctorDashboard() {
 
   return (
     <div className="space-y-6">
+      {homeopathyDoctor && <Link href="/doctor/homeopathy" className="inline-flex rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white">
+        Open Homeopathy case history
+      </Link>}
       {/* KPI Cards */}
       <motion.div
         variants={containerVariants}
@@ -321,6 +326,12 @@ export default function DoctorDashboard() {
                   </span>
 
                   {/* Actions */}
+                  {homeopathyDoctor && (
+                    <Link
+                      href={`/doctor/homeopathy?patient=${encodeURIComponent(item.patientId)}`}
+                      className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800"
+                    >Case history</Link>
+                  )}
                   {item.status !== 'COMPLETED' && (
                     <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-all duration-200">
                       <button

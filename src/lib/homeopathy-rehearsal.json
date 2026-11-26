@@ -1,0 +1,74 @@
+[
+  {
+    "id": 1,
+    "speaker": 1,
+    "start": 0.0,
+    "end": 4.245,
+    "text": "The microphone is connected. Let me move the cable.",
+    "section": null
+  },
+  {
+    "id": 2,
+    "speaker": 1,
+    "start": 4.595,
+    "end": 8.515,
+    "text": "What would you like me to understand about how you have been feeling?",
+    "section": 0
+  },
+  {
+    "id": 3,
+    "speaker": 2,
+    "start": 8.865,
+    "end": 17.665,
+    "text": "For three weeks I have been tired in the morning. I do not feel dizzy, but I need a while to get going.",
+    "section": 0
+  },
+  {
+    "id": 4,
+    "speaker": 1,
+    "start": 18.015,
+    "end": 20.555,
+    "text": "Can you walk me through a normal day?",
+    "section": 1
+  },
+  {
+    "id": 5,
+    "speaker": 2,
+    "start": 20.905,
+    "end": 31.075,
+    "text": "I get up at seven, get my daughter ready for school, and work until six. I eat lunch at my desk most days.",
+    "section": 1
+  },
+  {
+    "id": 6,
+    "speaker": 1,
+    "start": 31.425,
+    "end": 34.67,
+    "text": "What goes through your mind when work piles up?",
+    "section": 2
+  },
+  {
+    "id": 7,
+    "speaker": 2,
+    "start": 35.02,
+    "end": 46.05,
+    "text": "I worry that I am letting everyone down. I tell myself I am fine, but I still feel lonely, especially on Sunday nights.",
+    "section": 2
+  },
+  {
+    "id": 8,
+    "speaker": 1,
+    "start": 46.4,
+    "end": 48.565,
+    "text": "How have you been sleeping?",
+    "section": 3
+  },
+  {
+    "id": 9,
+    "speaker": 2,
+    "start": 48.915,
+    "end": 59.265,
+    "text": "I wake up around two, sometimes twice. Last night I slept through. I do not know what was different.",
+    "section": 3
+  }
+]
