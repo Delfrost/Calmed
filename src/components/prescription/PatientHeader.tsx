@@ -100,7 +100,7 @@ export default function PatientHeader({
             <div className="flex items-center gap-2 text-sm text-slate-500">
               <User className="h-3.5 w-3.5" />
               <span>
-                {patient.age} yrs • {patient.gender}
+                {patient.age === null ? 'Age not recorded' : `${patient.age} yrs`} • {patient.gender}
               </span>
             </div>
             <div className="flex items-center gap-2 text-sm text-slate-500">

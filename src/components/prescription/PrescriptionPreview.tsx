@@ -3,10 +3,14 @@
 import { motion } from 'motion/react';
 import { cn } from '@/lib/utils';
 import type { PrescriptionItemData, LabOrderData, VitalsData } from '@/types';
+import type { ClinicIdentity } from '@/lib/clinic-identity';
 
 interface PrescriptionPreviewProps {
   patientName: string;
   doctorName: string;
+  clinic: ClinicIdentity | null;
+  doctorQualification: string | null;
+  doctorRegistration: string | null;
   diagnosis: string;
   items: PrescriptionItemData[];
   labOrders: LabOrderData[];
@@ -25,6 +29,9 @@ function formatDate(date: Date): string {
 export default function PrescriptionPreview({
   patientName,
   doctorName,
+  clinic,
+  doctorQualification,
+  doctorRegistration,
   diagnosis,
   items,
   labOrders,
@@ -57,20 +64,20 @@ export default function PrescriptionPreview({
         {/* Clinic header */}
         <div className="border-b-2 border-blue-600 pb-3 text-center">
           <h1 className="text-xl font-bold text-blue-800 tracking-wide">
-            HealthCare Plus Clinic
+            {clinic?.name || 'Clinic details unavailable'}
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            123, Medical Complex, Sector 15, Gurgaon, Haryana – 122001
+            {clinic?.address || 'Address not recorded'}
           </p>
           <p className="text-xs text-slate-500">
-            Phone: +91 124-4567890 • Email: care@healthcareplus.in
+            {clinic?.phone || 'Phone not recorded'}{clinic?.email ? ` • ${clinic.email}` : ''}
           </p>
           <div className="mt-2 border-t border-slate-200 pt-2">
             <p className="text-sm font-semibold text-slate-700">
               Dr. {doctorName}
             </p>
             <p className="text-[11px] text-slate-400">
-              MBBS, MD (General Medicine) • Reg. No. MH-12345
+              {doctorQualification || 'Qualification not recorded'} • Reg. No. {doctorRegistration || 'Not recorded'}
             </p>
           </div>
         </div>

@@ -1,10 +1,12 @@
+import { ApiError, amount, positiveInteger, requiredText } from '@/lib/api-error';
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 import { WardType } from '@/types';
 
 // GET: Fetch all wards with rooms and beds for the current clinic
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -53,7 +55,8 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ wards });
   } catch (error) {
-    console.error('Failed to fetch wards:', error);
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    console.error('Failed to fetch wards:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to fetch wards' },
       { status: 500 }
@@ -62,7 +65,7 @@ export async function GET(req: NextRequest) {
 }
 
 // POST: Create a new ward (with nested rooms and beds)
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -77,6 +80,16 @@ export async function POST(req: NextRequest) {
         { error: 'name and type are required' },
         { status: 400 }
       );
+    }
+
+    requiredText(name, 'Ward name');
+    if (rooms !== undefined && (!Array.isArray(rooms) || rooms.length > 100)) throw new ApiError(400, 'Use at most 100 rooms per request.');
+    if (floor !== undefined && (!Number.isInteger(Number(floor)) || Number(floor) < -10 || Number(floor) > 200)) throw new ApiError(400, 'Invalid floor.');
+    for (const room of rooms || []) {
+      if (!room || typeof room !== 'object') throw new ApiError(400, 'Invalid room.');
+      requiredText(room.number, 'Room number');
+      amount(room.dailyRate, 'Daily rate');
+      if (positiveInteger(room.bedsCount ?? 1, 'Bed count') > 100) throw new ApiError(400, 'Use at most 100 beds per room.');
     }
 
     // Check duplicate ward name
@@ -149,10 +162,14 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ward: result }, { status: 201 });
   } catch (error) {
-    console.error('Failed to create ward:', error);
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    console.error('Failed to create ward:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to create ward' },
       { status: 500 }
     );
   }
 }
+
+export const GET = withClinicAccess('ipd/wards', handleGET);
+export const POST = withClinicAccess('ipd/wards', handlePOST);

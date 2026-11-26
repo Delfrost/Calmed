@@ -1,9 +1,10 @@
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 
 // GET: Search medicines by name, generic name, or category
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   try {
     const session = await auth();
     if (!session?.user) {
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest) {
       },
       include: {
         batches: {
-          where: { status: 'ACTIVE' },
+          where: { status: 'ACTIVE', quantity: { gt: 0 }, expiryDate: { gt: new Date() } },
           orderBy: { expiryDate: 'asc' },
           select: {
             id: true,
@@ -66,7 +67,9 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ results });
   } catch (error) {
-    console.error('Inventory search failed:', error);
+    console.error('Inventory search failed:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json({ error: 'Search failed' }, { status: 500 });
   }
 }
+
+export const GET = withClinicAccess('inventory', handleGET);

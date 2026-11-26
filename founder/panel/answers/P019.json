@@ -1,0 +1,13 @@
+{
+  "id": "P019",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "I already pay for software, so linked pharmacy and collection reports alone won't make me move patient records to an unproven service. I need evidence that recovery and access controls work and that someone will respond when my staff are stuck.",
+  "objection": "Who independently verifies patient access, restores and usable exports, and who helps us if collections stop matching after migration?",
+  "would_change_my_mind": "A reference clinic similar to mine confirming a successful migration, tested recovery and exports, and responsive support during live use.",
+  "price_too_cheap": 1500,
+  "price_cheap": 3000,
+  "price_expensive": 5000,
+  "price_too_expensive": 8000
+}

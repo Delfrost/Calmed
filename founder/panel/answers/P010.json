@@ -1,0 +1,13 @@
+{
+  "id": "P010",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "Our existing system is familiar to rotating staff, so I would not pay to trial a prelaunch replacement without evidence that migration and daily pharmacy billing work reliably. The subscription is affordable, but retraining and an INR 9,999 setup fee need a demonstrated improvement over what we already use.",
+  "objection": "I cannot risk disrupting reception and dispensing for software with no production references or demonstrated migration outcome.",
+  "would_change_my_mind": "A reference from a similar polyclinic and a supervised parallel trial using our imported records that demonstrates a clear workflow improvement before switching.",
+  "price_too_cheap": 1200,
+  "price_cheap": 2500,
+  "price_expensive": 4500,
+  "price_too_expensive": 6500
+}

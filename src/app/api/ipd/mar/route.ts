@@ -1,3 +1,6 @@
+import { Prisma } from '@prisma/client';
+import { ApiError } from '@/lib/api-error';
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
@@ -5,7 +8,7 @@ import { MARStatus } from '@/types';
 
 // GET: Fetch MAR entries for a date, optionally filtered by admissionId
 // Query params: ?date=2026-06-14&admissionId=123
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -19,7 +22,7 @@ export async function GET(req: NextRequest) {
     const startOfDay = new Date(`${dateStr}T00:00:00.000Z`);
     const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
 
-    const where: any = {
+    const where: Prisma.MAREntryWhereInput = {
       scheduledTime: {
         gte: startOfDay,
         lte: endOfDay,
@@ -70,7 +73,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ marEntries });
   } catch (error) {
-    console.error('Failed to fetch MAR entries:', error);
+    console.error('Failed to fetch MAR entries:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to fetch MAR entries' },
       { status: 500 }
@@ -80,7 +83,7 @@ export async function GET(req: NextRequest) {
 
 // PATCH: Update MAR entry status (Administer, hold, miss, refuse)
 // If status is ADMINISTERED, deducts pharmacy inventory & logs pharmacy charge to IPD bill
-export async function PATCH(req: NextRequest) {
+async function handlePATCH(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -117,11 +120,15 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'MAR entry not found' }, { status: 404 });
     }
 
-    if (marEntry.status === 'ADMINISTERED' && status === 'ADMINISTERED') {
+    if (!['SCHEDULED', 'ADMINISTERED', 'MISSED', 'HELD', 'REFUSED'].includes(status)) throw new ApiError(400, 'Invalid medication administration status.');
+    if (marEntry.medicationOrder.admission.status !== 'ADMITTED' || !marEntry.medicationOrder.isActive) throw new ApiError(409, 'Medication administration requires an active order and admission.');
+    if (marEntry.status === 'ADMINISTERED') {
       return NextResponse.json({ error: 'Medication already administered' }, { status: 400 });
     }
 
     const result = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.mAREntry.updateMany({ where: { id, status: marEntry.status }, data: { status } });
+      if (!claimed.count) throw new ApiError(409, 'This administration record changed. Refresh before continuing.');
       let chargeAmount = 0;
       let batchLabel = 'Unknown Batch';
 
@@ -135,6 +142,7 @@ export async function PATCH(req: NextRequest) {
             medicineId,
             status: 'ACTIVE',
             quantity: { gt: 0 },
+            expiryDate: { gt: new Date() },
           },
           orderBy: {
             expiryDate: 'asc',
@@ -165,10 +173,7 @@ export async function PATCH(req: NextRequest) {
           chargeAmount = Number(activeBatch.sellingPrice);
           batchLabel = activeBatch.batchNumber;
         } else {
-          // Fallback if pharmacy stock runs out (allow administration but flag it or use generic price)
-          // We default to a standard minimal charge or medicine average price
-          chargeAmount = 50; // default fallback amount
-          batchLabel = 'Stock Depleted (Emergency)';
+          throw new ApiError(409, 'No unexpired stock is available. No administration or charge was recorded.');
         }
 
         // 2. Add to IPDBill if active
@@ -191,9 +196,9 @@ export async function PATCH(req: NextRequest) {
             },
           });
 
-          const currentPharmacyCharges = Number(bill.pharmacyCharges) + chargeAmount;
-          const currentTotal = Number(bill.totalAmount) + chargeAmount;
-          const currentBalance = Number(bill.balanceDue) + chargeAmount;
+          const currentPharmacyCharges = { increment: chargeAmount };
+          const currentTotal = { increment: chargeAmount };
+          const currentBalance = { increment: chargeAmount };
 
           await tx.iPDBill.update({
             where: { id: bill.id },
@@ -223,14 +228,19 @@ export async function PATCH(req: NextRequest) {
           },
         },
       });
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
     return NextResponse.json({ marEntry: result });
-  } catch (error: any) {
-    console.error('Failed to update MAR entry status:', error);
+  } catch (error: unknown) {
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') return NextResponse.json({ error: 'Stock or administration changed. Refresh before retrying.' }, { status: 409 });
+    console.error('Failed to update MAR entry status:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
-      { error: error.message || 'Failed to update MAR entry status' },
+      { error: 'Failed to update MAR entry status' },
       { status: 500 }
     );
   }
 }
+
+export const GET = withClinicAccess('ipd/mar', handleGET);
+export const PATCH = withClinicAccess('ipd/mar', handlePATCH);

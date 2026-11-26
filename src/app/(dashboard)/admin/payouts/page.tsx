@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   DollarSign,
@@ -17,6 +17,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { apiRequest } from '@/lib/client-api';
 
 interface Payout {
   id: string;
@@ -31,45 +32,8 @@ interface Payout {
   processedDate?: string;
 }
 
-const INITIAL_PAYOUTS: Payout[] = [
-  {
-    id: 'pay-001',
-    doctorName: 'Dr. Anand Sharma',
-    specialty: 'Cardiologist',
-    period: '20 May - 26 May',
-    consultationsCount: 248,
-    grossRevenue: 124000,
-    doctorShare: 86800,
-    splitPercent: 70,
-    status: 'APPROVED',
-  },
-  {
-    id: 'pay-002',
-    doctorName: 'Dr. Neha Gupta',
-    specialty: 'Dermatologist',
-    period: '20 May - 26 May',
-    consultationsCount: 182,
-    grossRevenue: 109200,
-    doctorShare: 70980,
-    splitPercent: 65,
-    status: 'PAID',
-    processedDate: '2026-05-25',
-  },
-  {
-    id: 'pay-003',
-    doctorName: 'Dr. Vikram Seth',
-    specialty: 'Pediatrician',
-    period: '20 May - 26 May',
-    consultationsCount: 92,
-    grossRevenue: 36800,
-    doctorShare: 25760,
-    splitPercent: 70,
-    status: 'PENDING',
-  },
-];
-
 export default function AdminPayouts() {
-  const [payouts, setPayouts] = useState<Payout[]>(INITIAL_PAYOUTS);
+  const [payouts, setPayouts] = useState<Payout[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
@@ -80,26 +44,50 @@ export default function AdminPayouts() {
     return matchSearch;
   });
 
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [periodStart, setPeriodStart] = useState('');
+  const [periodEnd, setPeriodEnd] = useState('');
+  const loadPayouts = useCallback(async () => {
+    try { const data = await apiRequest<{ payouts: Payout[] }>('/api/admin/payouts'); setPayouts(data.payouts); setError(''); }
+    catch (error) { setError(error instanceof Error ? error.message : 'Unable to load payouts.'); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => {
+    apiRequest<{ payouts: Payout[] }>('/api/admin/payouts').then(data => setPayouts(data.payouts)).catch(error => setError(error.message)).finally(() => setLoading(false));
+  }, []);
+  async function changePayout(id: string, status: string, reference?: string) {
+    setPending(true); setError(''); setSuccessToast(null);
+    try {
+      await apiRequest('/api/admin/payouts', { method: 'PATCH', body: JSON.stringify({ id, status, reference }) });
+      await loadPayouts(); setSuccessToast(status === 'PAID' ? 'External payment recorded. CalMed did not initiate a bank transfer.' : 'Payout approved and saved.');
+    } catch (error) { setError(error instanceof Error ? error.message : 'Unable to update payout.'); }
+    finally { setPending(false); }
+  }
   const handleProcessPayout = (id: string, name: string) => {
-    setPayouts((prev) =>
-      prev.map((pay) =>
-        pay.id === id ? { ...pay, status: 'PAID', processedDate: new Date().toLocaleDateString('en-IN') } : pay
-      )
-    );
-    setSuccessToast(`Weekly split payout for ${name} successfully settled via bank transfer!`);
-    setTimeout(() => setSuccessToast(null), 2200);
+    const reference = window.prompt(`Enter the verified external payment reference for ${name}. This records a payment; it does not send money.`);
+    if (reference?.trim()) void changePayout(id, 'PAID', reference.trim());
   };
-
-  const handleApprovePayout = (id: string, name: string) => {
-    setPayouts((prev) =>
-      prev.map((pay) => (pay.id === id ? { ...pay, status: 'APPROVED' } : pay))
-    );
-    setSuccessToast(`Weekly payout sheet for ${name} successfully approved!`);
-    setTimeout(() => setSuccessToast(null), 2000);
-  };
+  const handleApprovePayout = (id: string, _name: string) => { void changePayout(id, 'APPROVED'); };
+  async function calculate(event: React.FormEvent) {
+    event.preventDefault(); setPending(true); setError('');
+    try { await apiRequest('/api/admin/payouts', { method: 'POST', body: JSON.stringify({ periodStart, periodEnd }) }); await loadPayouts(); setSuccessToast('Ledger calculated from fully paid consultation invoices.'); }
+    catch (error) { setError(error instanceof Error ? error.message : 'Calculation failed.'); }
+    finally { setPending(false); }
+  }
 
   return (
     <div className="space-y-6">
+      {loading && <p role="status">Loading saved payouts…</p>}
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
+      <form onSubmit={calculate} className="flex flex-wrap items-end gap-4 rounded-xl border border-slate-200 bg-white p-4">
+        <label className="text-sm">Start date (UTC)<input type="date" required value={periodStart} onChange={e => setPeriodStart(e.target.value)} className="block rounded border border-slate-300 p-2" /></label>
+        <label className="text-sm">End date (exclusive, UTC)<input type="date" required value={periodEnd} onChange={e => setPeriodEnd(e.target.value)} className="block rounded border border-slate-300 p-2" /></label>
+        <button disabled={pending || loading} className="min-h-11 rounded-lg bg-blue-600 px-4 text-white disabled:opacity-50">{pending ? 'Saving…' : 'Calculate ledger'}</button>
+        <p className="w-full text-sm text-slate-600">Based on fully paid consultation invoices, less allocated discounts, excluding tax. Review before approving.</p>
+      </form>
+      {!loading && !payouts.length && <p>No saved payouts. Choose a period to calculate your first ledger.</p>}
       {/* Overview Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-soft flex items-center justify-between">
@@ -116,7 +104,7 @@ export default function AdminPayouts() {
 
         <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-soft flex items-center justify-between">
           <div>
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Approved splits value</p>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Approved payout value</p>
             <p className="text-3xl font-extrabold text-indigo-600 mt-1 font-display">
               ₹{payouts.filter((p) => p.status === 'APPROVED').reduce((s, p) => s + p.doctorShare, 0).toLocaleString()}
             </p>
@@ -128,7 +116,7 @@ export default function AdminPayouts() {
 
         <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-soft flex items-center justify-between">
           <div>
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Payouts Disbursed (Weekly)</p>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Recorded payments</p>
             <p className="text-3xl font-extrabold text-emerald-600 mt-1 font-display">
               ₹{payouts.filter((p) => p.status === 'PAID').reduce((s, p) => s + p.doctorShare, 0).toLocaleString()}
             </p>
@@ -151,7 +139,7 @@ export default function AdminPayouts() {
                 Weekly Doctor Splits Payout Ledger
               </h3>
               <p className="text-xs text-slate-400">
-                Process Split payout calculations and trigger mock bank transactions for Doctor splits splits.
+                Review consultation splits and record verified payments made outside CalMed.
               </p>
             </div>
           </div>
@@ -169,9 +157,9 @@ export default function AdminPayouts() {
             </div>
 
             <button
-              onClick={() => setPayouts(INITIAL_PAYOUTS)}
+              onClick={loadPayouts}
               className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
-              title="Reset Ledger Data"
+              title="Refresh ledger"
             >
               <RefreshCw className="h-4 w-4" />
             </button>
@@ -229,7 +217,7 @@ export default function AdminPayouts() {
                     <div className="flex items-center justify-end gap-2">
                       {pay.status === 'PENDING' && (
                         <button
-                          onClick={() => handleApprovePayout(pay.id, pay.doctorName)}
+                          disabled={pending} onClick={() => handleApprovePayout(pay.id, pay.doctorName)}
                           className="h-7 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 hover:border-indigo-200 text-indigo-600 text-[10px] font-bold transition-all active:scale-95 cursor-pointer"
                         >
                           Approve Sheet
@@ -238,10 +226,10 @@ export default function AdminPayouts() {
 
                       {pay.status === 'APPROVED' && (
                         <button
-                          onClick={() => handleProcessPayout(pay.id, pay.doctorName)}
+                          disabled={pending} onClick={() => handleProcessPayout(pay.id, pay.doctorName)}
                           className="h-7 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
                         >
-                          Process Bank Transfer
+                          Record external payment
                           <ChevronRight className="h-3.5 w-3.5" />
                         </button>
                       )}

@@ -1,3 +1,5 @@
+import { ApiError } from '@/lib/api-error';
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
@@ -5,17 +7,10 @@ import { auth } from '@/lib/auth';
 // POST: Run room rent accruals for all active admissions
 // Calculates room rates from the assigned room daily rate, adds bill items, and updates totals.
 // Can be called via cron job or triggered manually from receptionist billing screen.
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const session = await auth();
-  const authHeader = req.headers.get('authorization');
-  const cronSecret = process.env.CRON_SECRET || process.env.AUTH_SECRET;
-  const isCronAuth = Boolean(authHeader && cronSecret && authHeader === `Bearer ${cronSecret}`);
-
-  if (!session?.user && !isCronAuth) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  const clinicId = session?.user?.clinicId || process.env.DEFAULT_CLINIC_ID || 'clinic-001';
+  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const clinicId = session.user.clinicId;
 
   try {
     const activeAdmissions = await prisma.admission.findMany({
@@ -99,6 +94,8 @@ export async function POST(req: NextRequest) {
           });
         }
 
+        const claimed = await tx.iPDBill.updateMany({ where: { id: bill.id, clinicId, lastAccruedAt: bill.lastAccruedAt }, data: { lastAccruedAt: now } });
+        if (!claimed.count) throw new ApiError(409, 'Room rent was accrued by another request. Refresh the bill.');
         // Create the bill items
         await tx.iPDBillItem.createMany({
           data: itemsToCreate,
@@ -108,9 +105,9 @@ export async function POST(req: NextRequest) {
         const updatedBill = await tx.iPDBill.update({
           where: { id: bill.id },
           data: {
-            roomCharges: Number(bill.roomCharges) + totalAccruedRent,
-            totalAmount: Number(bill.totalAmount) + totalAccruedRent,
-            balanceDue: Number(bill.balanceDue) + totalAccruedRent,
+            roomCharges: { increment: totalAccruedRent },
+            totalAmount: { increment: totalAccruedRent },
+            balanceDue: { increment: totalAccruedRent },
             lastAccruedAt: now,
           },
         });
@@ -128,10 +125,13 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ summary: results });
   } catch (error) {
-    console.error('Failed to run room rent accruals:', error);
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    console.error('Failed to run room rent accruals:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to run room rent accruals' },
       { status: 500 }
     );
   }
 }
+
+export const POST = withClinicAccess('ipd/billing/accrue', handlePOST);

@@ -1,0 +1,26 @@
+{
+  "business": "CalMed annual-plan base case — ALL INPUTS ESTIMATES, INR",
+  "unit": "active clinic-month",
+  "price": 3332.5,
+  "variable": [
+    {"label": "Allocated hosting, database, storage and backup allowance (estimate)", "cost": 250},
+    {"label": "Support: one hour per clinic-month at INR 400 (estimate)", "cost": 400},
+    {"label": "Maintenance / incident allowance per clinic (estimate)", "cost": 150},
+    {"label": "Subscription collection allowance, approximately 3% (estimate)", "cost": 100}
+  ],
+  "fixed_monthly": [
+    {"label": "Founder compensation allowance (estimate)", "cost": 30000},
+    {"label": "Sales, demos and local travel budget (estimate)", "cost": 15000},
+    {"label": "Shared tools, administration and specialist help reserve (estimate)", "cost": 15000}
+  ],
+  "startup": [
+    {"label": "Security, QA and launch hardening reserve, not a supplier quote", "cost": 60000},
+    {"label": "Initial onboarding assets and launch reserve, not a supplier quote", "cost": 40000}
+  ],
+  "days_per_month": 1,
+  "capacity_per_day": 80,
+  "plan_per_day": 50,
+  "ramp_per_day": [2, 4, 7, 10, 14, 18, 23, 29, 35, 42, 50, 60],
+  "currency": "INR",
+  "notes": "days_per_month=1 adapts the generic tool: per_day fields mean active clinics in a month, NOT daily new sales. Revenue is recognized monthly at annual subscription / 12. Ramp is a planning scenario, not inferred from simulated willingness to buy. Setup revenue and delivery costs, tax, financing, past development cost and unlimited AI/messaging are excluded. Cash result uses revenue recognition and is a funding proxy, not an annual-prepay cash-flow forecast."
+}

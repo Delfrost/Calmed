@@ -1,6 +1,6 @@
 # CalMed — Healthcare SaaS & Polyclinic Operating System
 
-A modern, full-stack Healthcare Operating System built for polyclinics, hospitals, and pharmacies. CalMed unifies Electronic Health Records (EHR), IPD & OPD management, AI clinical decision support, billing, pharmacy inventory, and role-based staff workflows.
+A modern, full-stack Healthcare Operating System built for polyclinics, hospitals, and pharmacies. CalMed connects clinic records, OPD workflows, pharmacy inventory and billing. Advanced IPD workflows require separate acceptance testing; optional clinical drafting is disabled by default. See [the assisted-pilot runbook](docs/PILOT_RUNBOOK.md) for setup, recovery and readiness limits.
 
 ---
 
@@ -69,51 +69,25 @@ copy .env.example .env
 The default values in `.env.example` work out of the box with the provided Docker setup:
 ```env
 DATABASE_URL="postgresql://postgres:test123@localhost:5432/healthcare_saas?schema=public"
-AUTH_SECRET="medflow-dev-secret-a7f3b2c9e1d45690"
+AUTH_SECRET="GENERATE_A_PRIVATE_SECRET_BEFORE_RUNNING"
 AUTH_URL="http://localhost:3000"
 NEXTAUTH_URL="http://localhost:3000"
-NEXTAUTH_SECRET="medflow-dev-secret-a7f3b2c9e1d45690"
+NEXTAUTH_SECRET="GENERATE_A_PRIVATE_SECRET_BEFORE_RUNNING"
 DEFAULT_CLINIC_ID="clinic-001"
 GEMINI_API_KEY="" # Optional: Add your key for live Gemini AI responses
 ```
 
 ---
 
-## 🐳 Docker PostgreSQL Setup
+## Existing Jarvis PostgreSQL
 
-CalMed requires a PostgreSQL database instance. You can launch one using either Docker Compose or the standalone Docker CLI.
+This project uses the existing `jarvis-postgres` container and its existing `healthcare_saas` database. Its image, volume and other databases are preserved. This repository no longer provisions an extra database container or volume.
 
-### Option A: Using Docker Compose (Recommended)
-
-Start the database in the background:
-```bash
-docker compose up -d
+```powershell
+docker start jarvis-postgres
 ```
 
-To verify the database is up and healthy:
-```bash
-docker compose ps
-```
-
-To stop the database when you are done:
-```bash
-docker compose down
-```
-
-### Option B: Using Standalone Docker CLI
-
-If you prefer using `docker run` directly:
-
-```bash
-docker run -d \
-  --name calmed-postgres \
-  -e POSTGRES_USER=postgres \
-  -e POSTGRES_PASSWORD=test123 \
-  -e POSTGRES_DB=healthcare_saas \
-  -p 5432:5432 \
-  -v calmed_pgdata:/var/lib/postgresql/data \
-  postgres:16-alpine
-```
+Keep `DATABASE_URL` pointed at the existing database. Take a backup with `./scripts/docker-backup.ps1 -Verify` before upgrading. Apply reviewed migrations with `npm run db:deploy`; do not reset or seed the shared database.
 
 ---
 
@@ -126,10 +100,11 @@ Once your PostgreSQL Docker container is running, push the schema migrations and
 npm run db:generate
 
 # 2. Push schema to database
-npm run db:push
+npm run db:deploy
 
 # 3. Seed demo data (clinic, doctors, nurses, patients, beds, prescriptions)
-npm run db:seed
+# The shared Jarvis healthcare_saas database must not be seeded or reset.
+# Demo seeding is restricted to separate databases named *_demo or *_test.
 ```
 
 > **Tip:** You can view and edit database records visually using Prisma Studio:
@@ -191,7 +166,7 @@ The database seed provides pre-configured staff accounts for testing each role:
 │   ├── middleware.ts        # NextAuth authentication & role routing
 │   └── types/               # TypeScript data models and interfaces
 ├── docker-compose.yml       # Docker configuration for PostgreSQL
-├── .env.example             # Template environment variables
+├── .env.example             # Template environment variables for the existing Jarvis database
 └── README.md
 ```
 
@@ -208,7 +183,7 @@ The database seed provides pre-configured staff accounts for testing each role:
 | `npm run db:generate` | Generates TypeScript types from Prisma schema |
 | `npm run db:push` | Pushes Prisma schema changes to PostgreSQL |
 | `npm run db:migrate` | Creates and applies Prisma migrations |
-| `npm run db:seed` | Populates database with sample clinic data |
+| `npm run db:seed` | Disposable *_demo / *_test databases only; shared Jarvis database is blocked |
 | `npm run db:studio` | Opens visual database explorer at `localhost:5555` |
 
 ---
@@ -216,7 +191,7 @@ The database seed provides pre-configured staff accounts for testing each role:
 ## ❓ Troubleshooting
 
 - **Port 5432 already in use**: If you already have a local PostgreSQL service running, either stop it or change the port mapping in `docker-compose.yml` (e.g., `"5433:5432"`) and update `DATABASE_URL` in `.env` accordingly.
-- **Docker container not starting**: Run `docker logs calmed-postgres` to inspect PostgreSQL startup errors.
+- **Docker container not starting**: Run `docker logs jarvis-postgres` to inspect PostgreSQL startup errors.
 - **Prisma Client out of sync**: If schema changes are not reflected in code, run `npm run db:generate` followed by restarting your dev server.
 
 ---
@@ -224,3 +199,12 @@ The database seed provides pre-configured staff accounts for testing each role:
 ## 📄 License
 
 Private & Proprietary. All rights reserved.
+
+
+## Pilot readiness and verification
+
+Read [docs/PILOT_RUNBOOK.md](docs/PILOT_RUNBOOK.md) before using real patient information. Generate a private secret with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"` and set `AUTH_SECRET`; do not reuse the example secret. Known sample secrets/passwords are rejected in production. Local sample secrets were rotated during hardening, so old local sessions must sign in again.
+
+Use `npm run db:deploy` for migrations, `npm test` for core regression tests, `npm run typecheck` and `npm run build` for code verification. `npm run test:integration` operates on a separate synthetic database; it does not migrate or seed the configured clinic database. Never run the destructive demo seed on clinic data. Production staff use individual private accounts, not demo credentials.
+
+Pricing and pilot enquiries are visible on the home page. No payment gateway or automatic email is configured by these changes. The administrator configured in `SALES_ADMIN_EMAIL` can review saved enquiries. Patient records require reception-issued single-use access codes; phone-number lookup is not a login. Backups, private report storage, provider settings and clinical/business acceptance need the operator's setup and verification described in the runbook.

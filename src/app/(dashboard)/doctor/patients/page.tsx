@@ -24,6 +24,7 @@ import {
   FileDown
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { patientAge } from '@/lib/patient-age';
 
 // ============================================================================
 // Types & Mock Patient Data
@@ -55,129 +56,15 @@ interface PatientRecord {
   id: string;
   firstName: string;
   lastName: string;
-  age: number;
+  age: number | null;
   gender: string;
   bloodGroup: string;
   phone: string;
   allergies: string[];
   chronicConditions: string[];
   visitCount: number;
-  timeline: TimelineVisit[];
+  timeline?: TimelineVisit[];
 }
-
-const MOCK_PATIENTS_RECORDS: PatientRecord[] = [
-  {
-    id: 'p1',
-    firstName: 'Rajesh',
-    lastName: 'Kumar',
-    age: 45,
-    gender: 'Male',
-    bloodGroup: 'B+',
-    phone: '+91 98765 43210',
-    allergies: ['Penicillin', 'Sulfa drugs'],
-    chronicConditions: ['Type 2 Diabetes', 'Hypertension'],
-    visitCount: 12,
-    timeline: [
-      {
-        date: 'May 20, 2026',
-        diagnosis: 'Seasonal Allergic Rhinitis',
-        doctor: 'Dr. Anand Sharma',
-        vitals: { bp: '118/78', temp: '98.4°F', hr: '72 bpm', weight: '74 kg' },
-        medicines: [
-          { name: 'Cetirizine 10mg', dose: '1 tablet once daily', duration: '5 days' }
-        ],
-        labOrders: [],
-        notes: 'Patient presented with sneezing, nasal congestion and itchy eyes. Avoid allergen exposure.'
-      },
-      {
-        date: 'April 15, 2026',
-        diagnosis: 'Type 2 Diabetes Routine Checkup',
-        doctor: 'Dr. Anand Sharma',
-        vitals: { bp: '124/82', temp: '98.6°F', hr: '76 bpm', weight: '75 kg' },
-        medicines: [
-          { name: 'Metformin 500mg', dose: '1 tablet twice daily with meals', duration: '3 months' }
-        ],
-        labOrders: [{ testName: 'HbA1c', category: 'Blood Tests' }, { testName: 'Lipid Profile', category: 'Blood Tests' }],
-        notes: 'Blood sugar levels moderately controlled. Suggested daily brisk walking.'
-      }
-    ]
-  },
-  {
-    id: 'p2',
-    firstName: 'Priya',
-    lastName: 'Sharma',
-    age: 32,
-    gender: 'Female',
-    bloodGroup: 'A-',
-    phone: '+91 98111 22233',
-    allergies: [],
-    chronicConditions: [],
-    visitCount: 3,
-    timeline: [
-      {
-        date: 'May 10, 2026',
-        diagnosis: 'Mild Gastritis',
-        doctor: 'Dr. Anand Sharma',
-        vitals: { bp: '110/70', temp: '98.1°F', hr: '68 bpm', weight: '58 kg' },
-        medicines: [
-          { name: 'Pantoprazole 40mg', dose: '1 tablet once daily before food', duration: '14 days' }
-        ],
-        labOrders: [],
-        notes: 'Advised to avoid spicy food and caffeine. Eat smaller meals.'
-      }
-    ]
-  },
-  {
-    id: 'p3',
-    firstName: 'Amit',
-    lastName: 'Verma',
-    age: 58,
-    gender: 'Male',
-    bloodGroup: 'O+',
-    phone: '+91 98555 44433',
-    allergies: ['Penicillin'],
-    chronicConditions: ['Hypertension'],
-    visitCount: 8,
-    timeline: [
-      {
-        date: 'May 12, 2026',
-        diagnosis: 'Hypertension Follow-up',
-        doctor: 'Dr. Anand Sharma',
-        vitals: { bp: '138/88', temp: '98.2°F', hr: '80 bpm', weight: '82 kg' },
-        medicines: [
-          { name: 'Amlodipine 5mg', dose: '1 tablet once daily', duration: '1 month' }
-        ],
-        labOrders: [{ testName: 'Kidney Function Test', category: 'Blood Tests' }],
-        notes: 'BP is slightly elevated but stable compared to last month. Maintain low sodium diet.'
-      }
-    ]
-  },
-  {
-    id: 'p4',
-    firstName: 'Sunita',
-    lastName: 'Devi',
-    age: 67,
-    gender: 'Female',
-    bloodGroup: 'AB+',
-    phone: '+91 99998 88877',
-    allergies: ['Dust mites'],
-    chronicConditions: ['Hypertension', 'Osteoarthritis'],
-    visitCount: 15,
-    timeline: [
-      {
-        date: 'May 25, 2026',
-        diagnosis: 'Osteoarthritis Knee Flare-up',
-        doctor: 'Dr. Anand Sharma',
-        vitals: { bp: '130/84', temp: '98.5°F', hr: '74 bpm', weight: '65 kg' },
-        medicines: [
-          { name: 'Paracetamol 650mg', dose: '1 tablet thrice daily as needed', duration: '7 days' }
-        ],
-        labOrders: [{ testName: 'X-Ray Knee (Bilateral)', category: 'Imaging' }],
-        notes: 'Severe joint stiffness in the morning. Advised light stretching exercises.'
-      }
-    ]
-  }
-];
 
 // ============================================================================
 // Main Inner Patient Registry
@@ -207,13 +94,13 @@ function PatientRegistryInner() {
           const data = await res.json();
           const mapped = data.patients.map((p: any) => {
             const birthDate = p.dateOfBirth ? new Date(p.dateOfBirth) : null;
-            const age = birthDate ? new Date().getFullYear() - birthDate.getFullYear() : 45;
+            const age = patientAge(p.dateOfBirth);
             return {
               id: p.id,
               firstName: p.firstName,
               lastName: p.lastName,
               age,
-              gender: p.gender || 'Male',
+              gender: p.gender || 'Not recorded',
               bloodGroup: p.bloodGroup || 'Not set',
               phone: p.phone,
               allergies: p.allergies || [],
@@ -273,14 +160,14 @@ function PatientRegistryInner() {
         });
 
         const birthDate = patientDb.dateOfBirth ? new Date(patientDb.dateOfBirth) : null;
-        const age = birthDate ? new Date().getFullYear() - birthDate.getFullYear() : 45;
+        const age = patientAge(patientDb.dateOfBirth);
 
         setPatientDetails({
           id: patientDb.id,
           firstName: patientDb.firstName,
           lastName: patientDb.lastName,
           age,
-          gender: patientDb.gender || 'Male',
+          gender: patientDb.gender || 'Not recorded',
           bloodGroup: patientDb.bloodGroup || 'Not set',
           phone: patientDb.phone,
           allergies: patientDb.allergies || [],
@@ -387,7 +274,7 @@ function PatientRegistryInner() {
                       {p.firstName} {p.lastName}
                     </h3>
                     <p className="text-[10px] font-bold text-slate-400 uppercase mt-0.5">
-                      {p.gender} · {p.age} yrs · Blood: {p.bloodGroup}
+                      {p.gender} · {p.age === null ? 'Age not recorded' : `${p.age} yrs`} · Blood: {p.bloodGroup}
                     </p>
                   </div>
                 </div>
@@ -471,7 +358,7 @@ function PatientRegistryInner() {
                       {selectedPatient.firstName} {selectedPatient.lastName}
                     </h3>
                     <p className="text-xs text-slate-400 font-semibold mt-0.5">
-                      Patient ID: {selectedPatient.id.toUpperCase()} · {selectedPatient.gender} · {selectedPatient.age} yrs · Blood {selectedPatient.bloodGroup}
+                      Patient ID: {selectedPatient.id.toUpperCase()} · {selectedPatient.gender} · {selectedPatient.age === null ? 'Age not recorded' : `${selectedPatient.age} yrs`} · Blood {selectedPatient.bloodGroup}
                     </p>
                   </div>
                 </div>

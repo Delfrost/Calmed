@@ -211,6 +211,7 @@ model Clinic {
   labTests     LabTest[]
   invoices     Invoice[]
   payouts      DoctorPayout[]
+  billingReceipts BillingReceipt[]
 
   // IPD Relations
   wards        Ward[]
@@ -270,6 +271,7 @@ model DoctorProfile {
   
   // Revenue split
   revenueSplitPercent Decimal @default(70) @db.Decimal(5, 2)
+  consultationFee Decimal? @db.Decimal(10, 2)
 
   // Relations
   appointments  Appointment[]
@@ -322,6 +324,7 @@ model Patient {
   labReports     LabReport[]
   invoices       Invoice[]
   refillReminders RefillReminder[]
+  portalAccess PatientPortalAccess[]
 
   // IPD Relations
   admissions     Admission[]
@@ -689,6 +692,20 @@ model Payment {
   @@index([createdAt])
 }
 
+model BillingReceipt {
+  id          String @id
+  clinicId    String
+  clinic      Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  billId      String
+  billType    String
+  amount      Decimal @db.Decimal(10, 2)
+  method      PaymentMethod
+  receivedBy  String
+  createdAt   DateTime @default(now())
+
+  @@index([clinicId, createdAt])
+}
+
 // ============================================================================
 // DOCTOR PAYOUTS (Admin Analytics)
 // ============================================================================
@@ -770,6 +787,42 @@ model AuditLog {
 
   @@index([userId])
   @@index([resource, resourceId])
+  @@index([createdAt])
+}
+
+model PatientPortalAccess {
+  id               String   @id @default(cuid())
+  patientId        String
+  patient          Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  tokenHash        String   @unique
+  expiresAt        DateTime
+  redeemedAt       DateTime?
+  sessionHash      String?  @unique
+  sessionExpiresAt DateTime?
+  issuedBy         String
+  createdAt        DateTime @default(now())
+
+  @@index([patientId])
+  @@index([expiresAt])
+}
+
+model RequestLimit {
+  id        String @id
+  count     Int @default(0)
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model DemoRequest {
+  id        String @id @default(cuid())
+  name      String
+  clinic    String
+  email     String
+  doctors   Int
+  plan      String
+  createdAt DateTime @default(now())
+
   @@index([createdAt])
 }
 

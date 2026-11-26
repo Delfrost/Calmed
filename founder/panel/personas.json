@@ -1,0 +1,222 @@
+[
+  {
+    "id": "P001",
+    "name": "Luis",
+    "age": 53,
+    "segment": "2-5-doctor clinic already using paid software",
+    "income": 3558000,
+    "behaviour": "Budget-first comparator",
+    "behaviour_how": "Compares first-year total cost with established clinic software and negotiates setup fees.",
+    "objection": "Why switch when cheaper established alternatives exist?",
+    "habit": "visiting doctors ask for transparent payout statements"
+  },
+  {
+    "id": "P002",
+    "name": "Talia",
+    "age": 41,
+    "segment": "2-5-doctor clinic already using paid software",
+    "income": 3436000,
+    "behaviour": "Incumbent loyalist",
+    "behaviour_how": "Uses an established vendor and requires a clear reason plus safe migration to switch.",
+    "objection": "How are patient access, backups and exports verified?",
+    "habit": "staff rotate and training time reduces clinic capacity"
+  },
+  {
+    "id": "P003",
+    "name": "Noor",
+    "age": 49,
+    "segment": "3-5-doctor polyclinic with pharmacy",
+    "income": 4090000,
+    "behaviour": "Budget-first comparator",
+    "behaviour_how": "Compares first-year total cost with established clinic software and negotiates setup fees.",
+    "objection": "Will my receptionist and doctors actually use it?",
+    "habit": "visiting doctors ask for transparent payout statements"
+  },
+  {
+    "id": "P004",
+    "name": "Marcus",
+    "age": 42,
+    "segment": "3-5-doctor polyclinic with pharmacy",
+    "income": 3923000,
+    "behaviour": "Paper-and-Excel habitualist",
+    "behaviour_how": "Keeps established workflows unless staff can adopt the replacement quickly.",
+    "objection": "What happens when the internet or system fails?",
+    "habit": "staff rotate and training time reduces clinic capacity"
+  },
+  {
+    "id": "P005",
+    "name": "Seth",
+    "age": 32,
+    "segment": "2-5-doctor clinic already using paid software",
+    "income": 2935000,
+    "behaviour": "Paper-and-Excel habitualist",
+    "behaviour_how": "Keeps established workflows unless staff can adopt the replacement quickly.",
+    "objection": "Will a new vendor still support us in two years?",
+    "habit": "your reception has walk-in queues and phone appointments"
+  },
+  {
+    "id": "P006",
+    "name": "Priya",
+    "age": 53,
+    "segment": "3-5-doctor polyclinic with pharmacy",
+    "income": 5085000,
+    "behaviour": "Paper-and-Excel habitualist",
+    "behaviour_how": "Keeps established workflows unless staff can adopt the replacement quickly.",
+    "objection": "What happens when the internet or system fails?",
+    "habit": "you reconcile front-desk and pharmacy collections after clinic hours"
+  },
+  {
+    "id": "P007",
+    "name": "Theo",
+    "age": 42,
+    "segment": "3-5-doctor polyclinic with pharmacy",
+    "income": 2555000,
+    "behaviour": "Paper-and-Excel habitualist",
+    "behaviour_how": "Keeps established workflows unless staff can adopt the replacement quickly.",
+    "objection": "How are patient access, backups and exports verified?",
+    "habit": "your reception has walk-in queues and phone appointments"
+  },
+  {
+    "id": "P008",
+    "name": "Maeve",
+    "age": 56,
+    "segment": "3-5-doctor polyclinic with pharmacy",
+    "income": 4215000,
+    "behaviour": "Budget-first comparator",
+    "behaviour_how": "Compares first-year total cost with established clinic software and negotiates setup fees.",
+    "objection": "We do not need every module and do not want unlimited AI charges.",
+    "habit": "you reconcile front-desk and pharmacy collections after clinic hours"
+  },
+  {
+    "id": "P009",
+    "name": "Emil",
+    "age": 52,
+    "segment": "3-5-doctor polyclinic with pharmacy",
+    "income": 5759000,
+    "behaviour": "Trust-and-support evaluator",
+    "behaviour_how": "Needs credible references, verified data protection, reliable recovery and responsive support.",
+    "objection": "We do not need every module and do not want unlimited AI charges.",
+    "habit": "staff rotate and training time reduces clinic capacity"
+  },
+  {
+    "id": "P010",
+    "name": "Lena",
+    "age": 53,
+    "segment": "3-5-doctor polyclinic with pharmacy",
+    "income": 4934000,
+    "behaviour": "Incumbent loyalist",
+    "behaviour_how": "Uses an established vendor and requires a clear reason plus safe migration to switch.",
+    "objection": "We do not need every module and do not want unlimited AI charges.",
+    "habit": "staff rotate and training time reduces clinic capacity"
+  },
+  {
+    "id": "P011",
+    "name": "Cole",
+    "age": 43,
+    "segment": "2-doctor OPD clinic without pharmacy",
+    "income": 1382000,
+    "behaviour": "Paper-and-Excel habitualist",
+    "behaviour_how": "Keeps established workflows unless staff can adopt the replacement quickly.",
+    "objection": "Why switch when cheaper established alternatives exist?",
+    "habit": "you reconcile front-desk and pharmacy collections after clinic hours"
+  },
+  {
+    "id": "P012",
+    "name": "Amara",
+    "age": 51,
+    "segment": "3-5-doctor polyclinic with pharmacy",
+    "income": 4077000,
+    "behaviour": "Workflow efficiency buyer",
+    "behaviour_how": "Pays for measurable improvements in reception, dispensing, billing and reconciliation.",
+    "objection": "Will my receptionist and doctors actually use it?",
+    "habit": "visiting doctors ask for transparent payout statements"
+  },
+  {
+    "id": "P013",
+    "name": "Min",
+    "age": 38,
+    "segment": "2-5-doctor clinic already using paid software",
+    "income": 2296000,
+    "behaviour": "Budget-first comparator",
+    "behaviour_how": "Compares first-year total cost with established clinic software and negotiates setup fees.",
+    "objection": "Will a new vendor still support us in two years?",
+    "habit": "visiting doctors ask for transparent payout statements"
+  },
+  {
+    "id": "P014",
+    "name": "Lina",
+    "age": 52,
+    "segment": "2-5-doctor clinic already using paid software",
+    "income": 5537000,
+    "behaviour": "Incumbent loyalist",
+    "behaviour_how": "Uses an established vendor and requires a clear reason plus safe migration to switch.",
+    "objection": "Will my receptionist and doctors actually use it?",
+    "habit": "your reception has walk-in queues and phone appointments"
+  },
+  {
+    "id": "P015",
+    "name": "Jonah",
+    "age": 37,
+    "segment": "2-5-doctor clinic already using paid software",
+    "income": 3064000,
+    "behaviour": "Workflow efficiency buyer",
+    "behaviour_how": "Pays for measurable improvements in reception, dispensing, billing and reconciliation.",
+    "objection": "How are patient access, backups and exports verified?",
+    "habit": "visiting doctors ask for transparent payout statements"
+  },
+  {
+    "id": "P016",
+    "name": "Callum",
+    "age": 47,
+    "segment": "2-5-doctor clinic already using paid software",
+    "income": 5203000,
+    "behaviour": "Workflow efficiency buyer",
+    "behaviour_how": "Pays for measurable improvements in reception, dispensing, billing and reconciliation.",
+    "objection": "What happens when the internet or system fails?",
+    "habit": "visiting doctors ask for transparent payout statements"
+  },
+  {
+    "id": "P017",
+    "name": "Yara",
+    "age": 40,
+    "segment": "2-doctor OPD clinic without pharmacy",
+    "income": 2492000,
+    "behaviour": "Budget-first comparator",
+    "behaviour_how": "Compares first-year total cost with established clinic software and negotiates setup fees.",
+    "objection": "Why switch when cheaper established alternatives exist?",
+    "habit": "visiting doctors ask for transparent payout statements"
+  },
+  {
+    "id": "P018",
+    "name": "Kira",
+    "age": 46,
+    "segment": "3-5-doctor polyclinic with pharmacy",
+    "income": 3828000,
+    "behaviour": "Incumbent loyalist",
+    "behaviour_how": "Uses an established vendor and requires a clear reason plus safe migration to switch.",
+    "objection": "Why switch when cheaper established alternatives exist?",
+    "habit": "your reception has walk-in queues and phone appointments"
+  },
+  {
+    "id": "P019",
+    "name": "Oscar",
+    "age": 58,
+    "segment": "2-5-doctor clinic already using paid software",
+    "income": 3747000,
+    "behaviour": "Trust-and-support evaluator",
+    "behaviour_how": "Needs credible references, verified data protection, reliable recovery and responsive support.",
+    "objection": "How are patient access, backups and exports verified?",
+    "habit": "you reconcile front-desk and pharmacy collections after clinic hours"
+  },
+  {
+    "id": "P020",
+    "name": "Hana",
+    "age": 54,
+    "segment": "3-5-doctor polyclinic with pharmacy",
+    "income": 2568000,
+    "behaviour": "Budget-first comparator",
+    "behaviour_how": "Compares first-year total cost with established clinic software and negotiates setup fees.",
+    "objection": "Will a new vendor still support us in two years?",
+    "habit": "you reconcile front-desk and pharmacy collections after clinic hours"
+  }
+]

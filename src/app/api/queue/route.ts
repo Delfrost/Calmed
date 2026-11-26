@@ -1,10 +1,11 @@
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 
 // GET: Get today's queue tokens for the clinic
 // Query params: ?doctorId=<id>
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -71,7 +72,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ tokens });
   } catch (error) {
-    console.error('Failed to fetch queue tokens:', error);
+    console.error('Failed to fetch queue tokens:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to fetch queue tokens' },
       { status: 500 }
@@ -81,7 +82,7 @@ export async function GET(req: NextRequest) {
 
 // POST: Issue a new queue token
 // Body: { appointmentId, patientId, doctorId }
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -119,6 +120,8 @@ export async function POST(req: NextRequest) {
         { status: 404 }
       );
     }
+
+    if (appointment.patientId !== patientId || appointment.doctorId !== doctorId) return NextResponse.json({ error: 'Queue patient and doctor must match the appointment.' }, { status: 400 });
 
     // Check if a queue token already exists for this appointment
     const existingToken = await prisma.queueToken.findUnique({
@@ -183,10 +186,13 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ queueToken }, { status: 201 });
   } catch (error) {
-    console.error('Failed to create queue token:', error);
+    console.error('Failed to create queue token:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to create queue token' },
       { status: 500 }
     );
   }
 }
+
+export const GET = withClinicAccess('queue', handleGET);
+export const POST = withClinicAccess('queue', handlePOST);

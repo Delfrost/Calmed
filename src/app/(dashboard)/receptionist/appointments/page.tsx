@@ -1,5 +1,7 @@
 'use client';
 
+import { announceCheckIn } from '@/lib/check-in-events';
+
 import { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -333,35 +335,8 @@ export default function AppointmentsScheduler() {
             hour12: false,
           });
 
-          // Trigger Toast for Real-time Doctor Alert
-          const toastData = {
-            id: `toast-${Date.now()}`,
-            title: 'New Patient Checked In!',
-            description: `${patientName} has checked in for ${docName}.`,
-            tokenNumber: tokenNum,
-            doctorId: updatedApt.doctorId,
-            type: 'CHECK_IN',
-            timestamp: checkedInTime,
-          };
-          localStorage.setItem('medflow-toast', JSON.stringify(toastData));
-          window.dispatchEvent(new StorageEvent('storage', { key: 'medflow-toast', newValue: JSON.stringify(toastData) }));
+          announceCheckIn();
 
-          // Trigger persistent header notifications list
-          const storedNotifs = localStorage.getItem('medflow-notifications');
-          let notifsList = [];
-          if (storedNotifs) {
-            try { notifsList = JSON.parse(storedNotifs); } catch { notifsList = []; }
-          }
-          const newNotif = {
-            id: `n-${Date.now()}`,
-            title: 'New Patient Registered',
-            description: `Token #${tokenNum} issued for ${patientName} under ${docName}.`,
-            time: 'Just now',
-            read: false,
-            category: 'CHECK_IN' as const
-          };
-          localStorage.setItem('medflow-notifications', JSON.stringify([newNotif, ...notifsList]));
-          window.dispatchEvent(new Event('medflow-notif-update'));
         }
 
         await fetchAppointments();

@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
 
 /* ============================================================================
@@ -223,3 +222,7 @@ textarea {
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+:root { --font-inter: Arial, Helvetica, sans-serif; --font-dm-sans: Arial, Helvetica, sans-serif; }
+:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }

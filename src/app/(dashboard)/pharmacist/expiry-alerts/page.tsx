@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   AlertTriangle,
@@ -17,6 +17,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { apiRequest } from '@/lib/client-api';
 
 interface ExpiryItem {
   id: string;
@@ -30,44 +31,8 @@ interface ExpiryItem {
   daysRemaining: number;
 }
 
-const MOCK_EXPIRY_ITEMS: ExpiryItem[] = [
-  {
-    id: 'exp-1',
-    medicineName: 'Amlodipine',
-    genericName: 'Amlodipine Besylate',
-    batchNumber: 'AML-2026-G1',
-    quantity: 15,
-    expiryDate: '2026-06-15',
-    costPrice: 3.0,
-    status: 'CRITICAL',
-    daysRemaining: 20,
-  },
-  {
-    id: 'exp-2',
-    medicineName: 'Ibuprofen',
-    genericName: 'Ibuprofen',
-    batchNumber: 'IBU-2026-O1',
-    quantity: 8,
-    expiryDate: '2026-05-20',
-    costPrice: 1.5,
-    status: 'EXPIRED',
-    daysRemaining: -6,
-  },
-  {
-    id: 'exp-3',
-    medicineName: 'Amoxicillin',
-    genericName: 'Amoxicillin Trihydrate',
-    batchNumber: 'AMX-2026-C1',
-    quantity: 50,
-    expiryDate: '2026-08-10',
-    costPrice: 4.5,
-    status: 'WARNING',
-    daysRemaining: 76,
-  },
-];
-
 export default function PharmacistExpiryAlerts() {
-  const [items, setItems] = useState<ExpiryItem[]>(MOCK_EXPIRY_ITEMS);
+  const [items, setItems] = useState<ExpiryItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [successToast, setSuccessToast] = useState<string | null>(null);
@@ -88,19 +53,36 @@ export default function PharmacistExpiryAlerts() {
       .reduce((sum, item) => sum + item.quantity * item.costPrice, 0);
   }, [items]);
 
-  const handleRecallBatch = (id: string, batchNumber: string) => {
-    setItems((prev) => prev.filter((item) => item.id !== id));
-    setSuccessToast(`Batch ${batchNumber} successfully recalled and flagged for write-off!`);
-    setTimeout(() => setSuccessToast(null), 2200);
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+  const loadBatches = useCallback(async () => {
+    try {
+      const data = await apiRequest<{ medicines: { name: string; genericName: string; batches: { id: string; batchNumber: string; quantity: number; expiryDate: string; costPrice: number; status: string }[] }[] }>('/api/inventory');
+      const now = Date.now();
+      setItems(data.medicines.flatMap(m => m.batches.filter(b => ['ACTIVE', 'EXPIRED'].includes(b.status) && b.quantity > 0).map(b => {
+        const daysRemaining = Math.ceil((new Date(b.expiryDate).getTime() - now) / 86400000);
+        return { ...b, medicineName: m.name, genericName: m.genericName || '', daysRemaining, status: (daysRemaining <= 0 ? 'EXPIRED' : daysRemaining <= 30 ? 'CRITICAL' : 'WARNING') as ExpiryItem['status'] };
+      })).filter(b => b.daysRemaining <= 90)); setError('');
+    } catch (error) { setError(error instanceof Error ? error.message : 'Unable to load batches.'); }
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    const initialLoad = async () => { await loadBatches(); };
+    Promise.resolve().then(() => { if (!controller.signal.aborted) return initialLoad(); });
+    return () => controller.abort();
+  }, [loadBatches]);
+  const handleRecallBatch = async (id: string, batchNumber: string) => {
+    setPending(true); setError('');
+    try { await apiRequest('/api/inventory', { method: 'PATCH', body: JSON.stringify({ batchId: id }) }); await loadBatches(); setSuccessToast(`Batch ${batchNumber} quarantined. It is excluded from dispensable stock; physical disposal remains your responsibility.`); }
+    catch (error) { setError(error instanceof Error ? error.message : 'Unable to quarantine batch.'); }
+    finally { setPending(false); }
   };
-
-  const handleLiquidateBatch = (batchNumber: string) => {
-    setSuccessToast(`Batch ${batchNumber} prioritized for checkout with liquidation discount!`);
-    setTimeout(() => setSuccessToast(null), 2200);
-  };
+  const handleLiquidateBatch = (_batchNumber: string) => { setSuccessToast('Batches are dispensed in earliest-expiry order. No discount has been applied. Never dispense expired or recalled stock.'); };
 
   return (
     <div className="space-y-6">
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
+      {pending && <p role="status">Saving batch status…</p>}
       {/* Expiry stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-soft flex items-center justify-between">
@@ -187,7 +169,7 @@ export default function PharmacistExpiryAlerts() {
             </div>
 
             <button
-              onClick={() => setItems(MOCK_EXPIRY_ITEMS)}
+              onClick={loadBatches}
               className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
               title="Reset Mock Batches"
             >

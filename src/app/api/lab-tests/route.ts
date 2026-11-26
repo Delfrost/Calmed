@@ -1,9 +1,10 @@
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 
 // GET: List lab tests for the clinic
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   try {
     const session = await auth();
     if (!session?.user) {
@@ -40,7 +41,9 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ labTests, grouped });
   } catch (error) {
-    console.error('Failed to fetch lab tests:', error);
+    console.error('Failed to fetch lab tests:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json({ error: 'Failed to fetch lab tests' }, { status: 500 });
   }
 }
+
+export const GET = withClinicAccess('lab-tests', handleGET);

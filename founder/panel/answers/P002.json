@@ -1,0 +1,13 @@
+{
+  "id": "P002",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "My current software already runs the clinic, and I cannot justify retraining rotating staff for an unproven replacement. Promising to check access and backups before launch does not show me that our records will survive migration or that we can leave safely.",
+  "objection": "There is no demonstrated migration, restore or complete export process, and no operating clinic I can speak to.",
+  "would_change_my_mind": "Show a successful parallel migration and restore of representative clinic records, with a complete usable export and a reference from a comparable clinic.",
+  "price_too_cheap": 1200,
+  "price_cheap": 2500,
+  "price_expensive": 4000,
+  "price_too_expensive": 6000
+}

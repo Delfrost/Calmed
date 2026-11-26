@@ -1,4 +1,7 @@
 'use client';
+import { apiRequest } from '@/lib/client-api';
+import type { ClinicIdentityResponse } from '@/lib/clinic-identity';
+import { patientAge } from '@/lib/patient-age';
 
 import { useState, useCallback, useEffect } from 'react';
 import Link from 'next/link';
@@ -38,19 +41,6 @@ import type {
 interface PrescriptionPadProps {
   patientId: string;
 }
-
-const MOCK_PATIENT: PatientInfo = {
-  id: 'p1',
-  firstName: 'Rajesh',
-  lastName: 'Kumar',
-  age: 45,
-  gender: 'Male',
-  bloodGroup: 'B+',
-  phone: '+91 98765 43210',
-  allergies: ['Penicillin', 'Sulfa drugs'],
-  chronicConditions: ['Type 2 Diabetes', 'Hypertension'],
-  visitCount: 12,
-};
 
 const INITIAL_VITALS: VitalsData = {
   bloodPressure: '',
@@ -114,6 +104,11 @@ export default function PrescriptionPad({ patientId }: PrescriptionPadProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showAI, setShowAI] = useState(false);
 
+  const [identity, setIdentity] = useState<ClinicIdentityResponse | null>(null);
+  useEffect(() => {
+    apiRequest<ClinicIdentityResponse>('/api/clinic').then(setIdentity).catch(() => setIdentity(null));
+  }, []);
+
   // Fetch patient details and check for existing draft prescriptions
   useEffect(() => {
     const fetchPatientData = async () => {
@@ -127,15 +122,14 @@ export default function PrescriptionPad({ patientId }: PrescriptionPadProps) {
         }
 
         const data = await res.json();
-        const birthDate = data.patient.dateOfBirth ? new Date(data.patient.dateOfBirth) : null;
-        const age = birthDate ? new Date().getFullYear() - birthDate.getFullYear() : 45;
+        const age = patientAge(data.patient.dateOfBirth);
 
         const uiPatient: PatientInfo = {
           id: data.patient.id,
           firstName: data.patient.firstName,
           lastName: data.patient.lastName,
           age,
-          gender: data.patient.gender || 'Male',
+          gender: data.patient.gender || 'Not recorded',
           bloodGroup: data.patient.bloodGroup || 'Not set',
           phone: data.patient.phone,
           allergies: data.patient.allergies || [],
@@ -663,7 +657,7 @@ export default function PrescriptionPad({ patientId }: PrescriptionPadProps) {
                 <div className="sticky top-6">
                   <PrescriptionPreview
                     patientName={patientFullName}
-                    doctorName="Anand Sharma"
+                    doctorName={`${session?.user?.firstName || ''} ${session?.user?.lastName || ''}`.trim() || 'Not recorded'} clinic={identity?.clinic || null} doctorQualification={identity?.doctor?.qualification || null} doctorRegistration={identity?.doctor?.licenseNumber || null}
                     diagnosis={diagnosis}
                     items={medicines}
                     labOrders={labOrders}
@@ -709,7 +703,7 @@ export default function PrescriptionPad({ patientId }: PrescriptionPadProps) {
               </div>
               <PrescriptionPreview
                 patientName={patientFullName}
-                doctorName="Anand Sharma"
+                doctorName={`${session?.user?.firstName || ''} ${session?.user?.lastName || ''}`.trim() || 'Not recorded'} clinic={identity?.clinic || null} doctorQualification={identity?.doctor?.qualification || null} doctorRegistration={identity?.doctor?.licenseNumber || null}
                 diagnosis={diagnosis}
                 items={medicines}
                 labOrders={labOrders}
@@ -822,7 +816,7 @@ export default function PrescriptionPad({ patientId }: PrescriptionPadProps) {
           medicines,
           allergies: patient?.allergies || [],
           chronicConditions: patient?.chronicConditions || [],
-          patientAge: patient?.age || 0,
+          patientAge: patient?.age ?? null,
           patientGender: patient?.gender || '',
         }}
         onApplyNotes={(aiNotes) => setNotes((prev) => prev ? `${prev}\n\n${aiNotes}` : aiNotes)}

@@ -1,0 +1,13 @@
+{
+  "id": "P018",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "I already have an established vendor, and I do not see enough here to justify moving our reception, doctors and pharmacy onto a new system. Paying onboarding on top of the subscription makes switching even harder to justify.",
+  "objection": "Who will make sure our patient records, pharmacy balances and billing come across correctly without disrupting the clinic?",
+  "would_change_my_mind": "A successful pilot using a copy of our actual clinic data that demonstrates a clear improvement over our current workflow and verifies an accurate migration.",
+  "price_too_cheap": 800,
+  "price_cheap": 1500,
+  "price_expensive": 3000,
+  "price_too_expensive": 4500
+}

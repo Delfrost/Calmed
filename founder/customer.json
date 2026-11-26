@@ -1,0 +1,35 @@
+{
+  "business": "CalMed: clinic operating software for Indian polyclinics",
+  "target": "Owner or purchasing decision-maker of an Indian, single-location polyclinic with 2-5 doctors, optionally an attached pharmacy; prices and income are INR",
+  "where": "India; initial founder-led sales in one reachable city",
+  "age": [30, 60],
+  "segments": [
+    {"name": "2-doctor OPD clinic without pharmacy", "share": 0.30, "income": [1200000, 3000000]},
+    {"name": "3-5-doctor polyclinic with pharmacy", "share": 0.45, "income": [1800000, 6000000]},
+    {"name": "2-5-doctor clinic already using paid software", "share": 0.25, "income": [1800000, 6000000]}
+  ],
+  "behaviours": [
+    {"name": "Budget-first comparator", "share": 0.20, "how": "Compares first-year total cost with established clinic software and negotiates setup fees."},
+    {"name": "Paper-and-Excel habitualist", "share": 0.20, "how": "Keeps established workflows unless staff can adopt the replacement quickly."},
+    {"name": "Workflow efficiency buyer", "share": 0.25, "how": "Pays for measurable improvements in reception, dispensing, billing and reconciliation."},
+    {"name": "Trust-and-support evaluator", "share": 0.20, "how": "Needs credible references, verified data protection, reliable recovery and responsive support."},
+    {"name": "Incumbent loyalist", "share": 0.15, "how": "Uses an established vendor and requires a clear reason plus safe migration to switch."}
+  ],
+  "objections": [
+    "Will a new vendor still support us in two years?",
+    "Will my receptionist and doctors actually use it?",
+    "Why switch when cheaper established alternatives exist?",
+    "What happens when the internet or system fails?",
+    "How are patient access, backups and exports verified?",
+    "Are pharmacy, refunds and doctor payouts accurate end to end?",
+    "The setup fee and migration effort could outweigh the benefit.",
+    "We do not need every module and do not want unlimited AI charges."
+  ],
+  "habits": [
+    "you reconcile front-desk and pharmacy collections after clinic hours",
+    "visiting doctors ask for transparent payout statements",
+    "staff rotate and training time reduces clinic capacity",
+    "your reception has walk-in queues and phone appointments"
+  ],
+  "assumptions": "Buyer type and country confirmed by user. Segment shares, income, behaviour shares and habits are research assumptions, not measured market composition. Personal income is persona context, not clinic software budget. No real interviews supplied."
+}

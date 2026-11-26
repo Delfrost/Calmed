@@ -1,0 +1,13 @@
+{
+  "id": "P017",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "For our two-doctor clinic, nearly INR 50,000 upfront for the annual plan and setup, before tax, is hard to justify. Transparent visiting-doctor payouts would help, but I would compare established alternatives before paying to switch, especially since we have no pharmacy.",
+  "objection": "Why pay this subscription plus INR 9,999 setup when much of the package is pharmacy functionality we will not use?",
+  "would_change_my_mind": "A demo-backed first-year cost comparison showing that the payout reporting saves us enough work to justify the premium over our cheaper alternatives.",
+  "price_too_cheap": 500,
+  "price_cheap": 1200,
+  "price_expensive": 2200,
+  "price_too_expensive": 3500
+}

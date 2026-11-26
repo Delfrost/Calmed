@@ -1,5 +1,7 @@
 'use client';
 
+import { onCheckIn } from '@/lib/check-in-events';
+
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Bell, X, Stethoscope, ClipboardList, Check, Pill, FlaskConical } from 'lucide-react';
@@ -18,41 +20,14 @@ export default function ToastNotifier() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   useEffect(() => {
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === 'medflow-toast' && e.newValue) {
-        try {
-          const toastData: ToastMessage = JSON.parse(e.newValue);
-          // Append new toast
-          setToasts((prev) => [...prev, toastData]);
-
-          // Play a gentle alert sound if browser allows
-          try {
-            const context = new (window.AudioContext || (window as any).webkitAudioContext)();
-            const osc = context.createOscillator();
-            const gain = context.createGain();
-            osc.connect(gain);
-            gain.connect(context.destination);
-            osc.frequency.value = 523.25; // C5
-            gain.gain.setValueAtTime(0.08, context.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.3);
-            osc.start();
-            osc.stop(context.currentTime + 0.35);
-          } catch (audioErr) {
-            // Audio context blocked, fail silently
-          }
-
-          // Auto-remove after 4 seconds
-          setTimeout(() => {
-            setToasts((prev) => prev.filter((t) => t.id !== toastData.id));
-          }, 4500);
-        } catch (err) {
-          // Parsing failure
-        }
-      }
-    };
-
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const unsubscribe = onCheckIn(() => {
+      const toast: ToastMessage = { id: crypto.randomUUID(), title: 'Clinic queue updated', description: 'Refresh the queue for current check-ins.', type: 'CHECK_IN', timestamp: new Date().toLocaleTimeString() };
+      setToasts(previous => [...previous, toast].slice(-5));
+      const timer = setTimeout(() => { setToasts(previous => previous.filter(item => item.id !== toast.id)); timers.delete(timer); }, 4500);
+      timers.add(timer);
+    });
+    return () => { unsubscribe(); timers.forEach(clearTimeout); };
   }, []);
 
   const handleDismiss = (id: string) => {

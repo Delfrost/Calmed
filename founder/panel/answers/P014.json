@@ -1,0 +1,13 @@
+{
+  "id": "P014",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "We already pay for software that the staff know, and I do not see a strong enough reason to put everyone through a change. A new system needs to earn its place before I spend on migration and training.",
+  "objection": "Will my receptionist and doctors actually use this smoothly during a busy walk-in queue, and will our existing records survive the move?",
+  "would_change_my_mind": "A successful trial using a verified copy of our clinic data that shows my staff can run our queue more easily than with our current software.",
+  "price_too_cheap": 1500,
+  "price_cheap": 2800,
+  "price_expensive": 4500,
+  "price_too_expensive": 6500
+}

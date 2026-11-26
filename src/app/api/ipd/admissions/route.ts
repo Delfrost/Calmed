@@ -1,10 +1,13 @@
+import { Prisma } from '@prisma/client';
+import { ApiError } from '@/lib/api-error';
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 import { AdmissionStatus, AdmissionSource } from '@/types';
 
 // GET: List admissions with filters
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -17,7 +20,7 @@ export async function GET(req: NextRequest) {
   const search = searchParams.get('search') || '';
 
   try {
-    const where: any = {
+    const where: Prisma.AdmissionWhereInput = {
       clinicId: session.user.clinicId,
       ...(status ? { status } : {}),
       ...(patientId ? { patientId } : {}),
@@ -93,7 +96,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ admissions });
   } catch (error) {
-    console.error('Failed to list admissions:', error);
+    console.error('Failed to list admissions:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to list admissions' },
       { status: 500 }
@@ -102,7 +105,7 @@ export async function GET(req: NextRequest) {
 }
 
 // POST: Create a new admission or admission request
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -131,6 +134,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (!['REQUESTED', 'ADMITTED'].includes(status)) throw new ApiError(400, 'New admissions must be requested or admitted.');
+    if (status === 'ADMITTED' && !bedId) throw new ApiError(400, 'A vacant bed is required for admission.');
+
     // Generate unique Admission Number
     const year = new Date().getFullYear();
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
@@ -140,6 +146,8 @@ export async function POST(req: NextRequest) {
     const admissionNumber = `ADM-${year}-${String(count + 1).padStart(4, '0')}-${randomSuffix}`;
 
     const result = await prisma.$transaction(async (tx) => {
+      const active = await tx.admission.count({ where: { patientId, clinicId: session.user.clinicId, status: { in: ['REQUESTED', 'ADMITTED'] } } });
+      if (active) throw new ApiError(409, 'This patient already has an active admission or request.');
       // If bed is assigned, check its status and mark it OCCUPIED
       if (bedId) {
         const bed = await tx.bed.findUnique({
@@ -148,11 +156,11 @@ export async function POST(req: NextRequest) {
         });
 
         if (!bed) {
-          throw new Error('Assigned bed not found');
+          throw new ApiError(404, 'Assigned bed not found');
         }
 
-        if (bed.status === 'OCCUPIED' && status === 'ADMITTED') {
-          throw new Error('Assigned bed is already occupied');
+        if (bed.status !== 'VACANT' && status === 'ADMITTED') {
+          throw new ApiError(409, 'Assigned bed is not vacant');
         }
 
         if (status === 'ADMITTED') {
@@ -204,14 +212,19 @@ export async function POST(req: NextRequest) {
       }
 
       return admission;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
     return NextResponse.json({ admission: result }, { status: 201 });
-  } catch (error: any) {
-    console.error('Failed to create admission:', error);
+  } catch (error: unknown) {
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') return NextResponse.json({ error: 'Admission or bed changed. Refresh before retrying.' }, { status: 409 });
+    console.error('Failed to create admission:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
-      { error: error.message || 'Failed to create admission' },
+      { error: 'Failed to create admission' },
       { status: 500 }
     );
   }
 }
+
+export const GET = withClinicAccess('ipd/admissions', handleGET);
+export const POST = withClinicAccess('ipd/admissions', handlePOST);

@@ -1,3 +1,5 @@
+import { ApiError, positiveInteger } from '@/lib/api-error';
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
@@ -5,7 +7,7 @@ import { auth } from '@/lib/auth';
 // GET: List patients for the clinic
 // Query params: ?search=<name/phone>&page=1&limit=20
 // Returns patients with pagination
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -13,8 +15,9 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const search = searchParams.get('search') || '';
-  const page = parseInt(searchParams.get('page') || '1');
-  const limit = parseInt(searchParams.get('limit') || '20');
+  const page = positiveInteger(searchParams.get('page') || '1', 'Page');
+  const limit = positiveInteger(searchParams.get('limit') || '20', 'Limit');
+  if (limit > 100) throw new ApiError(400, 'Page size cannot exceed 100.');
   const skip = (page - 1) * limit;
 
   try {
@@ -59,7 +62,7 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (error) {
-    console.error('Failed to fetch patients:', error);
+    console.error('Failed to fetch patients:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to fetch patients' },
       { status: 500 }
@@ -68,7 +71,7 @@ export async function GET(req: NextRequest) {
 }
 
 // POST: Create a new patient
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -134,10 +137,13 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ patient }, { status: 201 });
   } catch (error) {
-    console.error('Failed to create patient:', error);
+    console.error('Failed to create patient:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to create patient' },
       { status: 500 }
     );
   }
 }
+
+export const GET = withClinicAccess('patients', handleGET);
+export const POST = withClinicAccess('patients', handlePOST);

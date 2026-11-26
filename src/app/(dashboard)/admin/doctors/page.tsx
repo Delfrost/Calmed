@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Stethoscope,
@@ -20,6 +20,8 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { apiRequest } from '@/lib/client-api';
+import DoctorCreateForm from '@/components/shared/DoctorCreateForm';
 
 interface Doctor {
   id: string;
@@ -34,59 +36,8 @@ interface Doctor {
   isActive: boolean;
 }
 
-const MOCK_DOCTORS: Doctor[] = [
-  {
-    id: 'dr-1',
-    name: 'Dr. Anand Sharma',
-    specialization: 'Cardiology',
-    qualification: 'MD, DM (Cardiology) - AIIMS',
-    licenseNumber: 'MCI-84392',
-    experience: 16,
-    consultationFee: 500,
-    revenueSplitPercent: 70,
-    isVisiting: false,
-    isActive: true,
-  },
-  {
-    id: 'dr-2',
-    name: 'Dr. Neha Gupta',
-    specialization: 'Dermatology',
-    qualification: 'MD (Dermatology) - MAMC',
-    licenseNumber: 'MCI-93821',
-    experience: 10,
-    consultationFee: 600,
-    revenueSplitPercent: 65,
-    isVisiting: false,
-    isActive: true,
-  },
-  {
-    id: 'dr-3',
-    name: 'Dr. Vikram Seth',
-    specialization: 'Pediatrics',
-    qualification: 'DCH, DNB (Pediatrics)',
-    licenseNumber: 'MCI-43892',
-    experience: 8,
-    consultationFee: 400,
-    revenueSplitPercent: 70,
-    isVisiting: true,
-    isActive: true,
-  },
-  {
-    id: 'dr-4',
-    name: 'Dr. Shruti Sen',
-    specialization: 'Gynaecology',
-    qualification: 'MS, DGO (Obstetrics & Gynae)',
-    licenseNumber: 'MCI-73210',
-    experience: 12,
-    consultationFee: 500,
-    revenueSplitPercent: 60,
-    isVisiting: true,
-    isActive: false,
-  },
-];
-
 export default function AdminDoctors() {
-  const [doctors, setDoctors] = useState<Doctor[]>(MOCK_DOCTORS);
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [editingDrId, setEditingDrId] = useState<string | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
@@ -108,33 +59,29 @@ export default function AdminDoctors() {
     setEditSplit(dr.revenueSplitPercent.toString());
   };
 
-  const handleSaveEdits = (id: string, name: string) => {
-    setDoctors((prev) =>
-      prev.map((dr) =>
-        dr.id === id
-          ? {
-              ...dr,
-              consultationFee: parseInt(editFee) || dr.consultationFee,
-              revenueSplitPercent: Math.min(100, Math.max(0, parseInt(editSplit) || dr.revenueSplitPercent)),
-            }
-          : dr
-      )
-    );
-    setEditingDrId(null);
-    setSuccessToast(`Practitioner ${name} splits and consultation fee successfully updated!`);
-    setTimeout(() => setSuccessToast(null), 2000);
-  };
-
-  const handleToggleActive = (id: string, name: string, currentState: boolean) => {
-    setDoctors((prev) =>
-      prev.map((dr) => (dr.id === id ? { ...dr, isActive: !currentState } : dr))
-    );
-    setSuccessToast(`Doctor ${name} set to ${!currentState ? 'Active' : 'Inactive'} successfully.`);
-    setTimeout(() => setSuccessToast(null), 2000);
-  };
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+  const loadDoctors = useCallback(async () => {
+    try { const data = await apiRequest<{ doctors: Doctor[] }>('/api/admin/doctors'); setDoctors(data.doctors); setError(''); }
+    catch (error) { setError(error instanceof Error ? error.message : 'Unable to load doctors.'); }
+  }, []);
+  useEffect(() => {
+    apiRequest<{ doctors: Doctor[] }>('/api/admin/doctors').then(data => setDoctors(data.doctors)).catch(error => setError(error.message));
+  }, []);
+  async function updateDoctor(body: Record<string, unknown>) {
+    setPending(true); setError(''); setSuccessToast(null);
+    try { await apiRequest('/api/admin/doctors', { method: 'PATCH', body: JSON.stringify(body) }); await loadDoctors(); setEditingDrId(null); setSuccessToast('Doctor settings saved. Changes apply to new consultations and payout calculations.'); }
+    catch (error) { setError(error instanceof Error ? error.message : 'Unable to save doctor.'); }
+    finally { setPending(false); }
+  }
+  const handleSaveEdits = (id: string, _name: string) => { void updateDoctor({ id, consultationFee: editFee, revenueSplitPercent: editSplit }); };
+  const handleToggleActive = (id: string, _name: string, currentState: boolean) => { void updateDoctor({ id, isActive: !currentState }); };
 
   return (
     <div className="space-y-6">
+      <DoctorCreateForm onCreated={loadDoctors} />
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
+      {pending && <p role="status">Saving doctor settings…</p>}
       {/* Header toolbar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 bg-white border border-slate-200 rounded-2xl shadow-soft">
         <div className="flex items-center gap-3">
@@ -143,10 +90,10 @@ export default function AdminDoctors() {
           </div>
           <div>
             <h3 className="text-base font-bold text-slate-800 font-display">
-              Practitioners split Splits Registry
+              Practitioners  Registry
             </h3>
             <p className="text-xs text-slate-400">
-              Manage doctor schedules, visiting states, consultation splits splits, and clinical fees.
+              Manage doctor schedules, visiting states, consultation splits, and clinical fees.
             </p>
           </div>
         </div>
@@ -200,7 +147,7 @@ export default function AdminDoctors() {
 
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
                     <button
-                      onClick={() => handleToggleActive(dr.id, dr.name, dr.isActive)}
+                      disabled={pending} onClick={() => handleToggleActive(dr.id, dr.name, dr.isActive)}
                       className={cn(
                         'text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border transition-all cursor-pointer',
                         dr.isActive
@@ -283,7 +230,7 @@ export default function AdminDoctors() {
                       Cancel
                     </button>
                     <button
-                      onClick={() => handleSaveEdits(dr.id, dr.name)}
+                      disabled={pending} onClick={() => handleSaveEdits(dr.id, dr.name)}
                       className="px-2.5 py-1 rounded bg-blue-600 text-white text-[10px] font-bold hover:bg-blue-700 cursor-pointer"
                     >
                       Save

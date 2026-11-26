@@ -14,6 +14,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     ".agents/**",
     "graphify-out/**",
+    "test-output/**",
+    "brag-output/**",
+    "backups/**",
   ]),
 ]);
 

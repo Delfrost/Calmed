@@ -1,10 +1,11 @@
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 import { ShiftType } from '@/types';
 
 // GET: Fetch handovers for an admission
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -21,6 +22,7 @@ export async function GET(req: NextRequest) {
     const handovers = await prisma.shiftHandover.findMany({
       where: {
         admissionId,
+        admission: { clinicId: session.user.clinicId },
       },
       orderBy: {
         createdAt: 'desc',
@@ -29,7 +31,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ handovers });
   } catch (error) {
-    console.error('Failed to fetch handovers:', error);
+    console.error('Failed to fetch handovers:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to fetch handovers' },
       { status: 500 }
@@ -38,7 +40,7 @@ export async function GET(req: NextRequest) {
 }
 
 // POST: Create shift handover note (outgoing nurse)
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -78,7 +80,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ handover }, { status: 201 });
   } catch (error) {
-    console.error('Failed to create shift handover:', error);
+    console.error('Failed to create shift handover:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to create shift handover' },
       { status: 500 }
@@ -87,7 +89,7 @@ export async function POST(req: NextRequest) {
 }
 
 // PATCH: Acknowledge shift handover (incoming nurse)
-export async function PATCH(req: NextRequest) {
+async function handlePATCH(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -123,10 +125,14 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ handover });
   } catch (error) {
-    console.error('Failed to acknowledge shift handover:', error);
+    console.error('Failed to acknowledge shift handover:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to acknowledge shift handover' },
       { status: 500 }
     );
   }
 }
+
+export const GET = withClinicAccess('ipd/handover', handleGET);
+export const POST = withClinicAccess('ipd/handover', handlePOST);
+export const PATCH = withClinicAccess('ipd/handover', handlePATCH);

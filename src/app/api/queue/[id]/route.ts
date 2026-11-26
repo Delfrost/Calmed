@@ -1,3 +1,4 @@
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
@@ -6,9 +7,9 @@ import { auth } from '@/lib/auth';
 // Body: { status: 'WAITING' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED' | 'CANCELLED' }
 // If status is IN_PROGRESS, set calledAt to now()
 // If status is COMPLETED, set completedAt to now()
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
-  ctx: RouteContext<'/api/queue/[id]'>
+  ctx: { params: Promise<{ id: string }> }
 ) {
   const session = await auth();
   if (!session?.user) {
@@ -130,10 +131,12 @@ export async function PATCH(
 
     return NextResponse.json({ queueToken });
   } catch (error) {
-    console.error('Failed to update queue token:', error);
+    console.error('Failed to update queue token:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to update queue token' },
       { status: 500 }
     );
   }
 }
+
+export const PATCH = withClinicAccess('queue', handlePATCH);

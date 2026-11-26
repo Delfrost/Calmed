@@ -1,9 +1,12 @@
+import { generateMARSchedule } from '@/lib/medication-schedule';
+import { ApiError, requiredText } from '@/lib/api-error';
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 
 // GET: Fetch medication orders for an admission
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -21,6 +24,7 @@ export async function GET(req: NextRequest) {
     const orders = await prisma.medicationOrder.findMany({
       where: {
         admissionId,
+        admission: { clinicId: session.user.clinicId },
         ...(activeOnly ? { isActive: true } : {}),
       },
       include: {
@@ -38,7 +42,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ orders });
   } catch (error) {
-    console.error('Failed to fetch medication orders:', error);
+    console.error('Failed to fetch medication orders:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to fetch medication orders' },
       { status: 500 }
@@ -46,74 +50,8 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// Helper to calculate MAR scheduled times
-function generateMARSchedule(
-  startDate: Date,
-  endDate: Date,
-  frequency: string
-): Date[] {
-  const times: Date[] = [];
-  const start = new Date(startDate);
-  const end = new Date(endDate);
-
-  // Normalise names to simplify matching
-  const freq = frequency.toUpperCase().trim();
-
-  // Helper to add times for a date
-  const addTime = (d: Date, hours: number, minutes = 0) => {
-    const scheduled = new Date(d);
-    scheduled.setHours(hours, minutes, 0, 0);
-    if (scheduled >= start && scheduled <= end) {
-      times.push(scheduled);
-    }
-  };
-
-  // Iterate day by day from start to end
-  const current = new Date(start);
-  current.setHours(0, 0, 0, 0);
-
-  const endDay = new Date(end);
-  endDay.setHours(23, 59, 59, 999);
-
-  while (current <= endDay) {
-    if (freq === 'OD' || freq.includes('ONCE DAILY') || freq.includes('QD')) {
-      // 09:00 AM
-      addTime(current, 9);
-    } else if (freq === 'BD' || freq.includes('TWICE DAILY') || freq.includes('BID')) {
-      // 09:00 AM, 09:00 PM
-      addTime(current, 9);
-      addTime(current, 21);
-    } else if (freq === 'TDS' || freq === 'TID' || freq.includes('THREE TIMES DAILY')) {
-      // 09:00 AM, 01:00 PM, 09:00 PM
-      addTime(current, 9);
-      addTime(current, 13);
-      addTime(current, 21);
-    } else if (freq === 'QID' || freq.includes('FOUR TIMES DAILY')) {
-      // 08:00 AM, 12:00 PM, 04:00 PM, 08:00 PM
-      addTime(current, 8);
-      addTime(current, 12);
-      addTime(current, 16);
-      addTime(current, 20);
-    } else if (freq.includes('EVERY 8 HOURS')) {
-      addTime(current, 6);
-      addTime(current, 14);
-      addTime(current, 22);
-    } else if (freq.includes('EVERY 12 HOURS')) {
-      addTime(current, 9);
-      addTime(current, 21);
-    } else {
-      // Default: once daily at 9am
-      addTime(current, 9);
-    }
-
-    current.setDate(current.getDate() + 1);
-  }
-
-  return times.sort((a, b) => a.getTime() - b.getTime());
-}
-
 // POST: Create a medication order and generate MAR entries
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -150,6 +88,10 @@ export async function POST(req: NextRequest) {
     if (!admission) {
       return NextResponse.json({ error: 'Admission record not found' }, { status: 404 });
     }
+
+    if (admission.status !== 'ADMITTED') throw new ApiError(409, 'Medication orders require an active admission.');
+    requiredText(dosage, 'Dosage');
+    if (!['ORAL', 'IV', 'IM', 'SC', 'TOPICAL', 'INHALATION', 'OTHER'].includes(route)) throw new ApiError(400, 'Invalid medication route.');
 
     // Check medicine exists
     const medicine = await prisma.medicine.findFirst({
@@ -210,10 +152,14 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ order: result }, { status: 201 });
   } catch (error) {
-    console.error('Failed to create medication order:', error);
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    console.error('Failed to create medication order:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to create medication order' },
       { status: 500 }
     );
   }
 }
+
+export const GET = withClinicAccess('ipd/medication-orders', handleGET);
+export const POST = withClinicAccess('ipd/medication-orders', handlePOST);

@@ -1,11 +1,12 @@
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 
 // GET: Fetch a single patient with full history
-export async function GET(
+async function handleGET(
   _req: NextRequest,
-  ctx: RouteContext<'/api/patients/[id]'>
+  ctx: { params: Promise<{ id: string }> }
 ) {
   const session = await auth();
   if (!session?.user) {
@@ -27,7 +28,7 @@ export async function GET(
               include: { labTest: true },
             },
             doctor: {
-              include: { user: true },
+              include: { user: { select: { id: true, firstName: true, lastName: true } } },
             },
           },
           orderBy: { createdAt: 'desc' },
@@ -36,7 +37,7 @@ export async function GET(
         appointments: {
           include: {
             doctor: {
-              include: { user: true },
+              include: { user: { select: { id: true, firstName: true, lastName: true } } },
             },
           },
           orderBy: { date: 'desc' },
@@ -62,7 +63,7 @@ export async function GET(
 
     return NextResponse.json({ patient });
   } catch (error) {
-    console.error('Failed to fetch patient:', error);
+    console.error('Failed to fetch patient:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to fetch patient' },
       { status: 500 }
@@ -71,9 +72,9 @@ export async function GET(
 }
 
 // PATCH: Update patient demographics
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
-  ctx: RouteContext<'/api/patients/[id]'>
+  ctx: { params: Promise<{ id: string }> }
 ) {
   const session = await auth();
   if (!session?.user) {
@@ -160,10 +161,13 @@ export async function PATCH(
 
     return NextResponse.json({ patient });
   } catch (error) {
-    console.error('Failed to update patient:', error);
+    console.error('Failed to update patient:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to update patient' },
       { status: 500 }
     );
   }
 }
+
+export const GET = withClinicAccess('patients', handleGET);
+export const PATCH = withClinicAccess('patients', handlePATCH);

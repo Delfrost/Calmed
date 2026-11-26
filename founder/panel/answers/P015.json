@@ -1,0 +1,13 @@
+{
+  "id": "P015",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "We already pay for software, so moving only makes sense if reception and doctor payout reconciliation measurably improve. I would take a demo, but I am not paying for a prelaunch pilot before seeing how patient access, restores and exports actually work.",
+  "objection": "Passing checks sounds sensible, but what evidence will I get that staff cannot open the wrong patient record and that we can restore or export usable data?",
+  "would_change_my_mind": "A demonstration using our sample workflows and dummy patient data that proves access restrictions, a backup restore and usable exports while producing a payout statement our visiting doctors can reconcile.",
+  "price_too_cheap": 1200,
+  "price_cheap": 2500,
+  "price_expensive": 4500,
+  "price_too_expensive": 7000
+}

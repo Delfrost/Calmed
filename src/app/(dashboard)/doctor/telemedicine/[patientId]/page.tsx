@@ -1,3 +1,6 @@
+import { auth } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+import { notFound, redirect } from 'next/navigation';
 import crypto from 'crypto';
 import PrescriptionPad from '@/components/prescription/PrescriptionPad';
 import Link from 'next/link';
@@ -6,7 +9,7 @@ import TelemedicineJitsi from '@/components/telemedicine/TelemedicineJitsi';
 import CopyJoinLinkButton from '@/components/telemedicine/CopyJoinLinkButton';
 
 export const metadata = {
-  title: 'Telemedicine Console — MedFlow',
+  title: 'Telemedicine Console — CalMed',
   description: 'Integrated Video Consultation with Prescription Pad',
 };
 
@@ -16,15 +19,13 @@ interface TelemedicinePageProps {
 
 export default async function TelemedicinePage({ params }: TelemedicinePageProps) {
   const { patientId } = await params;
+  const session = await auth();
+  if (!session?.user || session.user.role !== 'DOCTOR') redirect('/login');
+  const active = await prisma.user.findFirst({ where: { id: session.user.id, clinicId: session.user.clinicId, isActive: true } });
+  if (!active || !await prisma.patient.findFirst({ where: { id: patientId, clinicId: session.user.clinicId }, select: { id: true } })) notFound();
   
-  // Deterministic, secure hashed room name to prevent predictable room enumeration
-  const secret = process.env.AUTH_SECRET || 'medflow-secret';
-  const roomHash = crypto
-    .createHash('sha256')
-    .update(`telemed-${patientId}-${secret}`)
-    .digest('hex')
-    .slice(0, 16);
-  const roomName = `medflow-${roomHash}`;
+  // Each consultation page gets an unguessable room; share a new link after refreshing.
+  const roomName = `calmed-${crypto.randomBytes(24).toString('hex')}`;
 
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-slate-50">
@@ -43,13 +44,13 @@ export default async function TelemedicinePage({ params }: TelemedicinePageProps
             </div>
             <div>
               <h1 className="text-sm font-bold text-slate-800">Live Consultation</h1>
-              <p className="text-[10px] text-slate-500 font-medium">Session is encrypted</p>
+              <p className="text-[10px] text-slate-500 font-medium">Verify participant identities before discussing care</p>
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <CopyJoinLinkButton />
+          <CopyJoinLinkButton roomName={roomName} />
         </div>
       </header>
 

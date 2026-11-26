@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Package,
@@ -18,6 +18,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { apiRequest } from '@/lib/client-api';
 import StockIndicator from '@/components/prescription/StockIndicator';
 
 interface Batch {
@@ -40,83 +41,14 @@ interface Medicine {
   batches: Batch[];
 }
 
-const INITIAL_MEDICINES: Medicine[] = [
-  {
-    id: 'med-001',
-    name: 'Paracetamol',
-    genericName: 'Acetaminophen',
-    category: 'Analgesic',
-    dosageForm: 'Tablet',
-    strength: '500mg',
-    manufacturer: 'Cipla Ltd',
-    totalStock: 250,
-    batches: [
-      { batchNumber: 'PCM-2026-A1', quantity: 150, expiryDate: '2027-06-15', costPrice: 1.2, sellingPrice: 2.5 },
-      { batchNumber: 'PCM-2026-B2', quantity: 100, expiryDate: '2027-09-20', costPrice: 1.2, sellingPrice: 2.5 },
-    ],
-  },
-  {
-    id: 'med-002',
-    name: 'Amoxicillin',
-    genericName: 'Amoxicillin Trihydrate',
-    category: 'Antibiotic',
-    dosageForm: 'Capsule',
-    strength: '500mg',
-    manufacturer: 'Sun Pharma',
-    totalStock: 85,
-    batches: [
-      { batchNumber: 'AMX-2026-C1', quantity: 50, expiryDate: '2027-03-10', costPrice: 4.5, sellingPrice: 8.0 },
-      { batchNumber: 'AMX-2026-D2', quantity: 35, expiryDate: '2027-08-25', costPrice: 4.8, sellingPrice: 8.5 },
-    ],
-  },
-  {
-    id: 'med-003',
-    name: 'Metformin',
-    genericName: 'Metformin Hydrochloride',
-    category: 'Antidiabetic',
-    dosageForm: 'Tablet',
-    strength: '500mg',
-    manufacturer: 'USV Pvt Ltd',
-    totalStock: 320,
-    batches: [
-      { batchNumber: 'MET-2026-E1', quantity: 200, expiryDate: '2028-01-15', costPrice: 1.5, sellingPrice: 3.0 },
-      { batchNumber: 'MET-2026-F2', quantity: 120, expiryDate: '2027-11-30', costPrice: 1.5, sellingPrice: 3.0 },
-    ],
-  },
-  {
-    id: 'med-005',
-    name: 'Amlodipine',
-    genericName: 'Amlodipine Besylate',
-    category: 'Antihypertensive',
-    dosageForm: 'Tablet',
-    strength: '5mg',
-    manufacturer: 'Pfizer',
-    totalStock: 15,
-    batches: [
-      { batchNumber: 'AML-2026-G1', quantity: 15, expiryDate: '2027-04-20', costPrice: 3.0, sellingPrice: 6.0 },
-    ],
-  },
-  {
-    id: 'med-007',
-    name: 'Atorvastatin',
-    genericName: 'Atorvastatin Calcium',
-    category: 'Statin',
-    dosageForm: 'Tablet',
-    strength: '20mg',
-    manufacturer: 'Ranbaxy',
-    totalStock: 0,
-    batches: [],
-  },
-];
-
 export default function PharmacistInventory() {
-  const [medicines, setMedicines] = useState<Medicine[]>(INITIAL_MEDICINES);
+  const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedMedId, setExpandedMedId] = useState<string | null>(null);
 
   // Form states
   const [formMode, setFormMode] = useState<'NEW_MED' | 'NEW_BATCH'>('NEW_BATCH');
-  const [selectedMedId, setSelectedMedId] = useState('med-001');
+  const [selectedMedId, setSelectedMedId] = useState('');
 
   // Form inputs
   const [medName, setMedName] = useState('');
@@ -142,74 +74,42 @@ export default function PharmacistInventory() {
     });
   }, [medicines, searchQuery]);
 
-  const handleAddBatch = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!batchNumber || !quantity || !costPrice || !sellingPrice || !expiryDate) return;
-
-    if (formMode === 'NEW_BATCH') {
-      setMedicines((prev) =>
-        prev.map((med) => {
-          if (med.id === selectedMedId) {
-            const newBatch: Batch = {
-              batchNumber,
-              quantity: parseInt(quantity),
-              expiryDate,
-              costPrice: parseFloat(costPrice),
-              sellingPrice: parseFloat(sellingPrice),
-            };
-            return {
-              ...med,
-              totalStock: med.totalStock + newBatch.quantity,
-              batches: [...med.batches, newBatch],
-            };
-          }
-          return med;
-        })
-      );
-    } else {
-      if (!medName || !strength) return;
-      const newMed: Medicine = {
-        id: `med-${Date.now()}`,
-        name: medName,
-        genericName,
-        category,
-        dosageForm,
-        strength,
-        manufacturer,
-        totalStock: parseInt(quantity),
-        batches: [
-          {
-            batchNumber,
-            quantity: parseInt(quantity),
-            expiryDate,
-            costPrice: parseFloat(costPrice),
-            sellingPrice: parseFloat(sellingPrice),
-          },
-        ],
-      };
-      setMedicines((prev) => [...prev, newMed]);
-    }
-
-    // Clear forms
-    setBatchNumber('');
-    setQuantity('');
-    setCostPrice('');
-    setSellingPrice('');
-    setExpiryDate('');
-    setMedName('');
-    setGenericName('');
-    setStrength('');
-    setManufacturer('');
-  };
-
-  const getStockStatus = (stock: number) => {
-    if (stock === 0) return 'out_of_stock';
-    if (stock < 20) return 'low_stock';
-    return 'in_stock';
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const loadInventory = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await apiRequest<{ medicines: Medicine[] }>('/api/inventory');
+      setMedicines(data.medicines); setError('');
+      setSelectedMedId(current => current || data.medicines[0]?.id || '');
+    } catch (error) { setError(error instanceof Error ? error.message : 'Unable to load stock.'); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => {
+    apiRequest<{ medicines: Medicine[] }>('/api/inventory').then(data => { setMedicines(data.medicines); setSelectedMedId(data.medicines[0]?.id || ''); }).catch(error => setError(error.message)).finally(() => setLoading(false));
+  }, []);
+  const handleAddBatch = async (e: React.FormEvent) => {
+    e.preventDefault(); setSaving(true); setError(''); setMessage('');
+    try {
+      await apiRequest('/api/inventory', { method: 'POST', body: JSON.stringify({
+        ...(formMode === 'NEW_BATCH' ? { medicineId: selectedMedId } : { name: medName, genericName, category, dosageForm, strength, manufacturer }),
+        batchNumber, quantity, costPrice, sellingPrice, expiryDate,
+      }) });
+      setBatchNumber(''); setQuantity(''); setCostPrice(''); setSellingPrice(''); setExpiryDate(''); setMedName(''); setGenericName('');
+      setMessage('Stock received and saved to the clinic inventory.');
+      await loadInventory();
+    } catch (error) { setError(error instanceof Error ? error.message : 'Unable to save stock.'); }
+    finally { setSaving(false); }
   };
 
   return (
     <div className="space-y-6">
+      {loading && <p role="status">Loading saved inventory…</p>}
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-700">{error} <button onClick={loadInventory} className="underline">Retry</button></p>}
+      {message && <p role="status" className="text-emerald-700">{message}</p>}
+      {!loading && !medicines.length && <p>No medicines yet. Add your first medicine and batch below.</p>}
       {/* KPI stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-soft flex items-center justify-between">
@@ -258,7 +158,7 @@ export default function PharmacistInventory() {
                   Pharmacy Inventory Catalog
                 </h3>
                 <button
-                  onClick={() => setMedicines(INITIAL_MEDICINES)}
+                  onClick={loadInventory}
                   className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
                   title="Reset Catalog"
                 >
@@ -282,7 +182,7 @@ export default function PharmacistInventory() {
             <div className="divide-y divide-slate-50 overflow-y-auto max-h-[500px]">
               {filteredMedicines.map((med) => {
                 const isExpanded = expandedMedId === med.id;
-                const status = getStockStatus(med.totalStock);
+                const status = med.totalStock === 0 ? 'out_of_stock' : med.totalStock <= 10 ? 'low_stock' : 'in_stock';
 
                 return (
                   <div key={med.id} className="transition-colors hover:bg-slate-50/20">
@@ -584,7 +484,7 @@ export default function PharmacistInventory() {
               </div>
 
               <button
-                type="submit"
+                type="submit" disabled={loading || saving}
                 className="w-full h-10 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-md shadow-blue-100 transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] mt-3"
               >
                 Add Batch to Catalog

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Settings,
@@ -15,29 +15,46 @@ import {
   Lock,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { apiRequest } from '@/lib/client-api';
 
 export default function AdminSettings() {
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
   // Form states
-  const [clinicName, setClinicName] = useState('MedFlow Polyclinics Inc.');
-  const [licenseNo, setLicenseNo] = useState('MD-LIC-84392/A');
-  const [phone, setPhone] = useState('+91 0120-43210');
-  const [address, setAddress] = useState('Sector 62, Noida, Uttar Pradesh, India');
+  const [clinicName, setClinicName] = useState('');
+  const [licenseNo, setLicenseNo] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
 
   const [consultFee, setConsultFee] = useState('500');
   const [defaultSplit, setDefaultSplit] = useState('70');
   const [currency, setCurrency] = useState('INR');
   const [timezone, setTimezone] = useState('Asia/Kolkata');
 
-  const handleSaveSettings = (e: React.FormEvent) => {
-    e.preventDefault();
-    setSuccessToast('Clinic settings and tenant parameters successfully saved!');
-    setTimeout(() => setSuccessToast(null), 2200);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    apiRequest<{ clinic: { name: string; licenseNo: string | null; phone: string; address: string; consultationFee: string; defaultDoctorSplit: string; currency: string; timezone: string } }>('/api/admin/settings')
+      .then(({ clinic }) => { setClinicName(clinic.name); setLicenseNo(clinic.licenseNo || ''); setPhone(clinic.phone); setAddress(clinic.address); setConsultFee(String(clinic.consultationFee)); setDefaultSplit(String(clinic.defaultDoctorSplit)); setCurrency(clinic.currency); setTimezone(clinic.timezone); })
+      .catch(error => setError(error.message)).finally(() => setLoading(false));
+  }, []);
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault(); setSaving(true); setError(''); setSuccessToast(null);
+    try {
+      await apiRequest('/api/admin/settings', { method: 'PATCH', body: JSON.stringify({ name: clinicName, licenseNo, phone, address, consultationFee: consultFee, defaultDoctorSplit: defaultSplit, currency, timezone }) });
+      window.dispatchEvent(new Event('calmed-clinic-updated'));
+      setSuccessToast('Clinic settings saved. Existing doctor-specific fees and splits are unchanged.');
+    } catch (error) { setError(error instanceof Error ? error.message : 'Unable to save. Retry.'); }
+    finally { setSaving(false); }
   };
 
   return (
     <div className="space-y-6">
+      <section className="rounded-xl border border-slate-200 bg-white p-4"><h2 className="font-semibold">Your clinic data</h2><p className="my-2 text-sm text-slate-600">Download an operational data export for review or migration. Keep it private. This excludes passwords, patient access codes and report files; use the documented database backup for disaster recovery.</p><a href="/api/admin/export" className="inline-flex min-h-11 items-center rounded-lg bg-blue-600 px-4 text-white">Download clinic export</a></section>
+      {loading && <p role="status">Loading saved clinic settings…</p>}
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
+      {saving && <p role="status">Saving changes…</p>}
       {/* Header */}
       <div className="flex items-center gap-3 p-5 bg-white border border-slate-200 rounded-2xl shadow-soft">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
@@ -59,13 +76,13 @@ export default function AdminSettings() {
           <div className="space-y-5">
             <h4 className="text-sm font-bold text-slate-800 font-display flex items-center gap-1.5 border-b border-slate-100 pb-3">
               <Building className="h-4.5 w-4.5 text-blue-500" />
-              polyclinic Demographics & License
+              Clinic details & License
             </h4>
 
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">
-                   polclinic Name
+                   Clinic name
                 </label>
                 <input
                   type="text"
@@ -134,7 +151,7 @@ export default function AdminSettings() {
 
           <div className="pt-2">
             <button
-              type="submit"
+              type="submit" disabled={loading || saving}
               className="w-full h-10 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-md shadow-blue-100 transition-all flex items-center justify-center gap-1.5 active:scale-[0.98]"
             >
               Save Configuration Settings
@@ -166,7 +183,7 @@ export default function AdminSettings() {
 
             <div>
               <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">
-                Default Doctor Split splits (%)
+                Default Doctor Split (%)
               </label>
               <div className="relative">
                 <input
@@ -195,15 +212,15 @@ export default function AdminSettings() {
                 className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none bg-white focus:border-blue-400 font-bold"
               >
                 <option value="INR">INR (₹) - Indian Rupee</option>
-                <option value="USD">USD ($) - US Dollar</option>
-                <option value="EUR">EUR (€) - Euro</option>
+
+
               </select>
             </div>
           </div>
 
           <div className="pt-4 mt-6 border-t border-slate-100 flex items-center gap-2 text-[10px] text-slate-400">
             <Lock className="h-4 w-4 text-slate-300" />
-            Config keys are secure under PostgreSQL multi-tenant cuid layers.
+            Changes are restricted to administrators and recorded in the audit log.
           </div>
         </div>
 

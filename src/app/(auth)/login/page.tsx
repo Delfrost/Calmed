@@ -269,12 +269,12 @@ export default function Login() {
 
           <div className="mt-8 pt-4 border-t border-slate-100 flex items-center gap-2 text-xs text-slate-400">
             <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
-            Medical data encrypted via SSL/TLS
+            Use a private staff account. Patient records require authorized access.
           </div>
         </motion.div>
 
-        {/* Right Side: Sandbox Login Helpers (7 cols) */}
-        <motion.div
+        {/* Demo helpers are never exposed in production builds. */}
+        {process.env.NODE_ENV !== 'production' && <motion.div
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.4, delay: 0.1 }}
@@ -344,9 +344,9 @@ export default function Login() {
           </div>
 
           <p className="mt-8 text-center text-xs text-slate-400">
-            For production deployments, sandbox logging can be disabled in the admin dashboard config.
+            Synthetic demo accounts are available only in development. Never use them with real patient data.
           </p>
-        </motion.div>
+        </motion.div>}
       </div>
     </div>
   );

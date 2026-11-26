@@ -104,24 +104,17 @@ export function checkFallbackDrugInteractions(medicines: string[], allergies: st
 }
 
 export function generateFallbackSOAP(context: any) {
-  const s = context.chiefComplaints || 'Routine follow-up';
+  const s = context.chiefComplaints || 'Not recorded';
   
   let o = [];
   if (context.vitals?.bloodPressure) o.push(`BP: ${context.vitals.bloodPressure}`);
   if (context.vitals?.weight) o.push(`Weight: ${context.vitals.weight}kg`);
   if (context.vitals?.temperature) o.push(`Temp: ${context.vitals.temperature}`);
-  const oStr = o.length > 0 ? o.join(', ') : 'Vitals stable';
+  const oStr = o.length > 0 ? o.join(', ') : 'Not recorded';
 
   const a = context.diagnosis || 'Pending definitive diagnosis';
   
-  const pList = [];
-  if (context.medicines && context.medicines.length > 0) {
-    pList.push('Continue prescribed medications.');
-  }
-  pList.push('Advised on diet and lifestyle modifications.');
-  pList.push('Follow up as scheduled.');
-  
-  return `S: ${s}\n\nO: ${oStr}\n\nA: ${a}\n\nP:\n- ${pList.join('\n- ')}`;
+  return `S: ${s}\n\nO: ${oStr}\n\nA: ${a}\n\nP: Not recorded — clinician to complete.`;
 }
 
 export function generateFallbackFollowup(diagnosis: string) {

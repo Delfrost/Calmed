@@ -444,7 +444,7 @@ export default function OTSchedulePage() {
                 {surgeryStatus === 'COMPLETED' && (
                   <div className="bg-emerald-50 border border-emerald-100 text-[10px] text-emerald-800 rounded-xl p-3 flex items-start gap-1">
                     <Info className="h-4 w-4 shrink-0 text-emerald-600" />
-                    <p>Completing this surgery will automatically append the estimated procedure charges (₹{Number(managingSurgery.estimatedCost || 15000).toLocaleString('en-IN')}) to the patient's IPD Bill ledger.</p>
+                    <p>Completing this surgery will automatically append the estimated procedure charges (₹{Number(managingSurgery.estimatedCost ?? 0).toLocaleString('en-IN')}) to the patient&apos;s IPD Bill ledger.</p>
                   </div>
                 )}
 

@@ -1,0 +1,13 @@
+{
+  "id": "P005",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "We already pay for software, and reception still uses familiar paper and Excel workarounds when it gets busy. I cannot justify another migration and setup fee for a vendor with no live references or proven support history.",
+  "objection": "If the founder stops responding in a year, who keeps our patient records accessible and our clinic running?",
+  "would_change_my_mind": "Show me two comparable clinics using it reliably, a successful export-and-restore demonstration, and let my receptionist complete our real workflow in the pilot without extra work.",
+  "price_too_cheap": 700,
+  "price_cheap": 1800,
+  "price_expensive": 3000,
+  "price_too_expensive": 4500
+}

@@ -1,0 +1,13 @@
+{
+  "id": "P011",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "For two doctors and no pharmacy, I would be paying for capacity and modules we do not need. I cannot justify nearly fifty thousand rupees upfront for the annual plan and setup before my receptionist has even proved she can use it comfortably.",
+  "objection": "Why should I pay this setup fee and change our working routine when I can compare cheaper established clinic systems?",
+  "would_change_my_mind": "A two-doctor package around INR 1,500 per month with the setup fee waived, after my receptionist successfully runs our actual queue and billing through a supervised trial.",
+  "price_too_cheap": 500,
+  "price_cheap": 1000,
+  "price_expensive": 2000,
+  "price_too_expensive": 3000
+}

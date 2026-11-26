@@ -1,0 +1,13 @@
+{
+  "id": "P013",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "Transparent doctor payout statements would help, but we already pay for software and I cannot justify switching to an unproven vendor. The first-year subscription plus onboarding also needs to earn back the migration effort.",
+  "objection": "If the founder stops supporting this in two years, who keeps our clinic running?",
+  "would_change_my_mind": "A reference from a comparable clinic that has used CalMed reliably for a year and can vouch for its support.",
+  "price_too_cheap": 1000,
+  "price_cheap": 2000,
+  "price_expensive": 3500,
+  "price_too_expensive": 5000
+}

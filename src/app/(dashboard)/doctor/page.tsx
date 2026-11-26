@@ -1,5 +1,7 @@
 'use client';
 
+import { onCheckIn } from '@/lib/check-in-events';
+
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'motion/react';
@@ -164,37 +166,7 @@ export default function DoctorDashboard() {
     }
   }, [session]);
 
-  // Storage listener for instant cross-tab sync when receptionist checks in
-  useEffect(() => {
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === 'medflow-toast') {
-        if (e.newValue) {
-          try {
-            const data = JSON.parse(e.newValue);
-            // Display alert to doctor if check-in matches this doctor's profile ID or name
-            const doctorName = session?.user?.name;
-            const matchesDoctor = data.doctorId === session?.user?.doctorProfileId || 
-              (doctorName && data.description.includes(doctorName));
-            
-            if (matchesDoctor) {
-              setActiveToast(data);
-              // Auto-dismiss after 6 seconds
-              setTimeout(() => {
-                setActiveToast(current => current?.id === data.id ? null : current);
-              }, 6000);
-            }
-          } catch (err) {
-            console.error(err);
-          }
-        }
-        fetchQueue();
-      } else if (e.key === 'medflow-queue') {
-        fetchQueue();
-      }
-    };
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, [session]);
+  useEffect(() => onCheckIn(() => { void fetchQueue(); }), [session]);
 
   const completedCount = queue.filter((q) => q.status === 'COMPLETED').length;
   const inProgressCount = queue.filter((q) => q.status === 'IN_PROGRESS').length;

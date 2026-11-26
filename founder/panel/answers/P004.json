@@ -1,0 +1,13 @@
+{
+  "id": "P004",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "Connecting the pharmacy and billing sounds useful, but I cannot make our rotating staff depend on a new browser system before I have seen how we keep working through an outage. Two remote training sessions also do not tell me whether everyone can manage a busy clinic day.",
+  "objection": "An internet or system failure could stop prescriptions, dispensing and billing together, and there is no demonstrated fallback.",
+  "would_change_my_mind": "A supervised parallel-run pilot showing my staff can use it during a busy session and can follow a tested outage-and-recovery procedure without losing transactions.",
+  "price_too_cheap": 1000,
+  "price_cheap": 2500,
+  "price_expensive": 4000,
+  "price_too_expensive": 6000
+}

@@ -24,11 +24,12 @@ export default function TelemedicineJitsi({ roomName }: TelemedicineJitsiProps) 
       {loading && (
         <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 gap-3 z-10 bg-slate-950">
           <Loader2 className="h-8 w-8 animate-spin text-indigo-500" />
-          <p className="text-sm font-medium animate-pulse">Initializing secure video room...</p>
+          <p className="text-sm font-medium animate-pulse">Opening video provider…</p>
         </div>
       )}
 
       <iframe
+        title="Video consultation with the configured Jitsi provider"
         src={jitsiUrl}
         className="w-full h-full border-none relative z-20"
         allow="camera; microphone; fullscreen; display-capture; autoplay"

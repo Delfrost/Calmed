@@ -1,102 +1,42 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Stethoscope, ArrowRight, ShieldCheck, Phone } from 'lucide-react';
-import { motion } from 'motion/react';
+import Link from 'next/link';
+import { LockKeyhole, ArrowRight } from 'lucide-react';
 
 export default function PatientPortalLogin() {
-  const [phone, setPhone] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [token, setToken] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
   const router = useRouter();
-
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!phone) return;
-    
-    setIsLoading(true);
-    // In a real app we'd verify OTP here. 
-    // For the demo, we just pass the phone to the dashboard route.
-    setTimeout(() => {
-      router.push(`/patient/dashboard?phone=${encodeURIComponent(phone)}`);
-    }, 600);
-  };
-
-  return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md"
-      >
-        <div className="text-center mb-8 flex flex-col items-center">
-          <div className="h-16 w-16 bg-blue-600 rounded-2xl flex items-center justify-center shadow-lg shadow-blue-200 mb-4">
-            <Stethoscope className="h-8 w-8 text-white" />
-          </div>
-          <h1 className="text-2xl font-bold text-slate-900">MedFlow Patient Portal</h1>
-          <p className="text-slate-500 mt-2">Access your medical records, prescriptions, and lab reports securely.</p>
-        </div>
-
-        <div className="bg-white rounded-3xl p-8 shadow-xl shadow-slate-200/50 border border-slate-100">
-          <form onSubmit={handleLogin} className="space-y-6">
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                Registered Mobile Number
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                  <Phone className="h-5 w-5 text-slate-400" />
-                </div>
-                <input
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="e.g. +91 98765 43210"
-                  className="block w-full pl-11 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all outline-none"
-                />
-              </div>
-              <p className="text-xs text-slate-500 mt-2 flex items-center gap-1">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-                OTP verification is bypassed for this demo
-              </p>
-            </div>
-
-            <button
-              type="submit"
-              disabled={isLoading || !phone}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 px-4 rounded-xl shadow-md shadow-blue-200 flex items-center justify-center gap-2 transition-all disabled:opacity-70 disabled:cursor-not-allowed active:scale-[0.98]"
-            >
-              {isLoading ? (
-                <div className="h-5 w-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              ) : (
-                <>
-                  View My Records
-                  <ArrowRight className="h-5 w-5" />
-                </>
-              )}
-            </button>
-          </form>
-
-          {/* Demo helper */}
-          <div className="mt-8 pt-6 border-t border-slate-100">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Sandbox Accounts</p>
-            <div className="space-y-2">
-              <button 
-                type="button"
-                onClick={() => setPhone('+91 98765 43210')}
-                className="w-full text-left px-4 py-3 rounded-xl border border-slate-200 hover:border-blue-300 hover:bg-blue-50 transition-colors flex justify-between items-center group"
-              >
-                <div>
-                  <p className="text-sm font-semibold text-slate-800 group-hover:text-blue-700">Rajesh Kumar</p>
-                  <p className="text-xs text-slate-500">+91 98765 43210</p>
-                </div>
-                <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-blue-500" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </motion.div>
+  useEffect(() => {
+    if (window.location.hash) { setToken(window.location.hash.slice(1)); window.history.replaceState(null, '', '/patient'); }
+  }, []);
+  async function signIn(event: React.FormEvent) {
+    event.preventDefault(); setPending(true); setError('');
+    try {
+      const res = await fetch('/api/patient-portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token.trim() }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setToken(''); router.replace('/patient/dashboard');
+    } catch (error) { setError(error instanceof Error ? error.message : 'Connection failed. Please retry.'); }
+    finally { setPending(false); }
+  }
+  return <main className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+    <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+      <LockKeyhole className="h-8 w-8 text-blue-600 mb-6" aria-hidden="true" />
+      <p className="text-sm text-blue-700 mb-2">CalMed patient records</p>
+      <h1 className="text-2xl font-semibold text-slate-900">Your records, privately.</h1>
+      <p className="mt-3 text-slate-600">Ask reception to verify your identity and issue a one-time access code. Codes expire after 15 minutes. A phone number alone cannot unlock your records.</p>
+      <form onSubmit={signIn} className="mt-6 space-y-4">
+        <label htmlFor="access-code" className="block font-medium text-slate-800">Access code</label>
+        <input id="access-code" type="password" autoComplete="off" required value={token} onChange={e => setToken(e.target.value)} className="w-full rounded-lg border border-slate-300 p-3 focus:ring-2 focus:ring-blue-600" />
+        {error && <p role="alert" className="text-red-700 text-sm">{error}</p>}
+        <button disabled={pending || !token.trim()} className="w-full min-h-11 rounded-lg bg-blue-600 p-3 font-semibold text-white disabled:opacity-50 flex justify-center items-center gap-2">{pending ? 'Verifying…' : 'Open my records'}<ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
+      </form>
+      <p className="mt-5 text-sm text-slate-500">Access lasts one hour. Sign out when using a shared device.</p>
+      <Link href="/" className="inline-block mt-6 text-sm text-blue-700 underline">Back to CalMed</Link>
     </div>
-  );
+  </main>;
 }

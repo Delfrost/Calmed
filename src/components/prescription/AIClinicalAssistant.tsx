@@ -28,7 +28,7 @@ interface AIClinicalAssistantProps {
     medicines: PrescriptionItemData[];
     allergies: string[];
     chronicConditions: string[];
-    patientAge: number;
+    patientAge: number | null;
     patientGender: string;
   };
   onApplyNotes?: (notes: string) => void;
@@ -50,33 +50,7 @@ export default function AIClinicalAssistant({
   const [source, setSource] = useState<'gemini' | 'fallback' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Auto-check drug interactions when medicines change
-  useEffect(() => {
-    if (!isOpen || context.medicines.length === 0) return;
-    
-    const checkInteractions = async () => {
-      try {
-        const res = await fetch('/api/ai/clinical-assist', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'drug_interactions', context })
-        });
-        const data = await res.json();
-        
-        // If we're not currently viewing something else, and there are interactions, show them
-        if (data.result?.interactions?.length > 0 && !activeAction) {
-          setActiveAction('drug_interactions');
-          setResult(data.result);
-          setSource(data.source);
-        }
-      } catch (err) {
-        console.error('Failed to auto-check interactions', err);
-      }
-    };
-    
-    const timeoutId = setTimeout(checkInteractions, 1000);
-    return () => clearTimeout(timeoutId);
-  }, [context.medicines, isOpen]);
+  const [allowExternalAI, setAllowExternalAI] = useState(false);
 
   const handleAction = async (action: AIAction) => {
     if (!action) return;
@@ -91,7 +65,7 @@ export default function AIClinicalAssistant({
       const res = await fetch('/api/ai/clinical-assist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, context })
+        body: JSON.stringify({ action, context, allowExternalAI })
       });
       
       const data = await res.json();
@@ -122,8 +96,8 @@ export default function AIClinicalAssistant({
             <Sparkles className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-violet-900">AI Assistant</h3>
-            <p className="text-[10px] text-violet-600 font-medium">Clinical Decision Support</p>
+            <h3 className="text-sm font-bold text-violet-900">Optional clinical drafting</h3>
+            <p className="text-[10px] text-violet-600 font-medium">Clinician review required</p>
           </div>
         </div>
         <button onClick={onClose} className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-white/60 transition-colors">
@@ -356,12 +330,13 @@ export default function AIClinicalAssistant({
         ) : null}
       </div>
 
+      <div className="p-4 text-sm text-slate-700 border-t border-slate-200"><p>Drafts can be incomplete or incorrect. Verify every suggestion before use. This is not a validated drug-safety database.</p><label className="mt-3 flex items-start gap-2"><input type="checkbox" checked={allowExternalAI} onChange={e => setAllowExternalAI(e.target.checked)} />I have permission under the clinic’s policy to send this clinical context to the configured external AI provider.</label></div>
       {/* Footer */}
       <div className="p-3 border-t border-slate-100 bg-white text-center">
         <p className="text-[9px] text-slate-400 font-medium">
           {source === 'gemini' 
             ? 'Powered by Gemini AI · Verify before use' 
-            : 'Powered by Clinical Templates · Offline Mode'}
+            : 'Limited draft template · Not a clinical safety check'}
         </p>
       </div>
     </div>

@@ -1,5 +1,7 @@
 'use client';
 
+import { announceCheckIn } from '@/lib/check-in-events';
+
 import { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -19,6 +21,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { patientAge } from '@/lib/patient-age';
+import PatientAccessIssuer from '@/components/shared/PatientAccessIssuer';
 
 interface QueueItem {
   id: string;
@@ -32,63 +36,6 @@ interface QueueItem {
   status: 'WAITING' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED';
   checkedInTime: string;
 }
-
-const INITIAL_QUEUE: QueueItem[] = [
-  {
-    id: 'q-1',
-    tokenNumber: 1,
-    patientName: 'Rajesh Kumar',
-    phone: '+91 98765 43210',
-    age: 45,
-    gender: 'Male',
-    assignedDoctor: 'Dr. Anand Sharma',
-    timeSlot: '09:00 - 09:15',
-    status: 'COMPLETED',
-    checkedInTime: '08:50',
-  },
-  {
-    id: 'q-2',
-    tokenNumber: 2,
-    patientName: 'Priya Sharma',
-    phone: '+91 98111 22233',
-    age: 32,
-    gender: 'Female',
-    assignedDoctor: 'Dr. Anand Sharma',
-    timeSlot: '09:15 - 09:30',
-    status: 'COMPLETED',
-    checkedInTime: '09:02',
-  },
-  {
-    id: 'q-3',
-    tokenNumber: 3,
-    patientName: 'Amit Patel',
-    phone: '+91 98555 44433',
-    age: 58,
-    gender: 'Male',
-    assignedDoctor: 'Dr. Anand Sharma',
-    timeSlot: '09:30 - 09:45',
-    status: 'IN_PROGRESS',
-    checkedInTime: '09:25',
-  },
-  {
-    id: 'q-4',
-    tokenNumber: 4,
-    patientName: 'Sunita Devi',
-    phone: '+91 99998 88877',
-    age: 67,
-    gender: 'Female',
-    assignedDoctor: 'Dr. Anand Sharma',
-    timeSlot: '09:45 - 10:00',
-    status: 'WAITING',
-    checkedInTime: '09:35',
-  },
-];
-
-const DOCTOR_OPTIONS = [
-  { id: 'dr-1', name: 'Dr. Anand Sharma', specialty: 'Lead Cardiologist', fee: 500 },
-  { id: 'dr-2', name: 'Dr. Neha Gupta', specialty: 'Consultant Dermatologist', fee: 600 },
-  { id: 'dr-3', name: 'Dr. Vikram Seth', specialty: 'Pediatric Specialist', fee: 400 },
-];
 
 export default function ReceptionistQueue() {
   const [queue, setQueue] = useState<any[]>([]);
@@ -106,7 +53,7 @@ export default function ReceptionistQueue() {
 
   // Modal printed slip states
   const [printedSlipItem, setPrintedSlipItem] = useState<any | null>(null);
-  const [whatsappSent, setWhatsappSent] = useState(false);
+
 
   const [doctorsList, setDoctorsList] = useState<any[]>([]);
   const [loadingDoctors, setLoadingDoctors] = useState(true);
@@ -145,10 +92,8 @@ export default function ReceptionistQueue() {
           tokenNumber: token.tokenNumber,
           patientName: `${token.patient.firstName} ${token.patient.lastName}`,
           phone: token.patient.phone,
-          age: token.patient.dateOfBirth
-            ? new Date().getFullYear() - new Date(token.patient.dateOfBirth).getFullYear()
-            : 0,
-          gender: token.patient.gender || 'Male',
+          age: patientAge(token.patient.dateOfBirth),
+          gender: token.patient.gender || 'Not recorded',
           assignedDoctor: `Dr. ${token.doctor.user.firstName} ${token.doctor.user.lastName}`,
           timeSlot: token.appointment.timeSlot,
           status: token.status,
@@ -176,12 +121,10 @@ export default function ReceptionistQueue() {
 
   const activeDoctorName = useMemo(() => {
     const doc = doctorsList.find((d) => d.doctorProfile?.id === assignedDoctorId);
-    return doc ? `Dr. ${doc.firstName} ${doc.lastName}` : 'Dr. Anand Sharma';
+    return doc ? `Dr. ${doc.firstName} ${doc.lastName}` : 'Select a doctor';
   }, [doctorsList, assignedDoctorId]);
 
-  const activeDoctorFee = useMemo(() => {
-    return 500;
-  }, []);
+  const activeDoctorFee = useMemo(() => Number(doctorsList.find(d => d.doctorProfile?.id === assignedDoctorId)?.consultationFee || 0), [doctorsList, assignedDoctorId]);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -189,9 +132,7 @@ export default function ReceptionistQueue() {
 
     try {
       setIsRegistering(true);
-      // Calculate a dummy dateOfBirth from age
-      const birthYear = new Date().getFullYear() - parseInt(age);
-      const dateOfBirth = `${birthYear}-01-01`;
+      const dateOfBirth = age;
 
       let patientId = '';
       let patientData = null;
@@ -257,7 +198,7 @@ export default function ReceptionistQueue() {
         tokenNumber: apptData.queueToken.tokenNumber,
         patientName: `${patientData.firstName} ${patientData.lastName}`,
         phone: patientData.phone,
-        age: parseInt(age),
+        age: patientAge(age),
         gender,
         assignedDoctor: activeDoctorName,
         timeSlot,
@@ -266,36 +207,9 @@ export default function ReceptionistQueue() {
       };
 
       setPrintedSlipItem(newQueueTokenItem);
-      setWhatsappSent(false);
 
-      // Trigger Toast & Notifications in LocalStorage for Real-time Doctor Alert!
-      const toastData = {
-        id: `toast-${Date.now()}`,
-        title: 'New Patient Checked In!',
-        description: `${firstName} ${lastName} has checked in for ${activeDoctorName}.`,
-        tokenNumber: apptData.queueToken.tokenNumber,
-        doctorId: assignedDoctorId,
-        type: 'CHECK_IN',
-        timestamp: checkedInTime,
-      };
-      localStorage.setItem('medflow-toast', JSON.stringify(toastData));
-      window.dispatchEvent(new StorageEvent('storage', { key: 'medflow-toast', newValue: JSON.stringify(toastData) }));
 
-      const storedNotifs = localStorage.getItem('medflow-notifications');
-      let notifsList = [];
-      if (storedNotifs) {
-        try { notifsList = JSON.parse(storedNotifs); } catch { notifsList = []; }
-      }
-      const newNotif = {
-        id: `n-${Date.now()}`,
-        title: 'New Patient Registered',
-        description: `Token #${apptData.queueToken.tokenNumber} issued for ${firstName} ${lastName} under ${activeDoctorName}.`,
-        time: 'Just now',
-        read: false,
-        category: 'CHECK_IN' as const
-      };
-      localStorage.setItem('medflow-notifications', JSON.stringify([newNotif, ...notifsList]));
-      window.dispatchEvent(new Event('medflow-notif-update'));
+      announceCheckIn();
 
       // Clear Form
       setFirstName('');
@@ -363,6 +277,7 @@ export default function ReceptionistQueue() {
 
   return (
     <div className="space-y-6">
+      <PatientAccessIssuer />
       {/* Overview Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-soft flex items-center justify-between">
@@ -577,7 +492,7 @@ export default function ReceptionistQueue() {
               <div className="grid grid-cols-3 gap-3">
                 <div className="col-span-2">
                   <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">
-                    WhatsApp Phone
+                    Phone number
                   </label>
                   <input
                     type="tel"
@@ -590,11 +505,12 @@ export default function ReceptionistQueue() {
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">
-                    Age
+                    Date of birth
                   </label>
                   <input
-                    type="number"
+                    type="date"
                     required
+                    max={new Date().toISOString().slice(0, 10)}
                     value={age}
                     onChange={(e) => setAge(e.target.value)}
                     placeholder="35"
@@ -746,27 +662,7 @@ export default function ReceptionistQueue() {
                   <Printer className="h-3.5 w-3.5" />
                   Print Token
                 </button>
-                <button
-                  onClick={() => setWhatsappSent(true)}
-                  className={cn(
-                    'h-9 rounded-lg text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm',
-                    whatsappSent
-                      ? 'bg-emerald-600 shadow-emerald-50'
-                      : 'bg-gradient-to-tr from-emerald-500 to-green-500 shadow-green-50'
-                  )}
-                >
-                  {whatsappSent ? (
-                    <>
-                      <Check className="h-3.5 w-3.5" />
-                      Sent Status
-                    </>
-                  ) : (
-                    <>
-                      <Smartphone className="h-3.5 w-3.5" />
-                      WhatsApp Rx
-                    </>
-                  )}
-                </button>
+                <p className="text-sm text-slate-600">Share records using the verified patient access code above. No WhatsApp message has been sent.</p>
               </div>
 
               <div className="mt-4 text-center">

@@ -1,11 +1,12 @@
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 
 // PATCH: Update appointment status
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
-  ctx: RouteContext<'/api/appointments/[id]'>
+  ctx: { params: Promise<{ id: string }> }
 ) {
   const session = await auth();
   if (!session?.user) {
@@ -92,7 +93,7 @@ export async function PATCH(
 
     return NextResponse.json({ appointment });
   } catch (error) {
-    console.error('Failed to update appointment:', error);
+    console.error('Failed to update appointment:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to update appointment' },
       { status: 500 }
@@ -101,9 +102,9 @@ export async function PATCH(
 }
 
 // DELETE: Cancel an appointment (set status to CANCELLED)
-export async function DELETE(
+async function handleDELETE(
   _req: NextRequest,
-  ctx: RouteContext<'/api/appointments/[id]'>
+  ctx: { params: Promise<{ id: string }> }
 ) {
   const session = await auth();
   if (!session?.user) {
@@ -161,10 +162,13 @@ export async function DELETE(
 
     return NextResponse.json({ appointment });
   } catch (error) {
-    console.error('Failed to cancel appointment:', error);
+    console.error('Failed to cancel appointment:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to cancel appointment' },
       { status: 500 }
     );
   }
 }
+
+export const PATCH = withClinicAccess('appointments', handlePATCH);
+export const DELETE = withClinicAccess('appointments', handleDELETE);

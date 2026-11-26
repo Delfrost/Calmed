@@ -20,6 +20,7 @@ import {
   Check,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { patientAge } from '@/lib/patient-age';
 
 interface PrescriptionItem {
   id: string;
@@ -36,7 +37,7 @@ interface PrescriptionItem {
 interface PendingPrescription {
   id: string;
   patientName: string;
-  patientAge: number;
+  patientAge: number | null;
   patientGender: string;
   diagnosis: string;
   doctorId: string;
@@ -45,39 +46,6 @@ interface PendingPrescription {
   status: 'PENDING' | 'DISPENSED' | 'CANCELLED';
   dateOrdered: string;
 }
-
-const MOCK_PRESCRIPTIONS: PendingPrescription[] = [
-  {
-    id: 'rx-201',
-    patientName: 'Sunita Devi',
-    patientAge: 67,
-    patientGender: 'Female',
-    diagnosis: 'Seasonal Allergic Bronchitis',
-    doctorId: 'dr-1',
-    doctorName: 'Dr. Anand Sharma',
-    items: [
-      { id: 'item-1', medicineName: 'Paracetamol', genericName: 'Acetaminophen', dosage: '500mg', frequency: 'Thrice daily', duration: '5 days', prescribedQty: 15, availableStock: 250 },
-      { id: 'item-2', medicineName: 'Amoxicillin', genericName: 'Amoxicillin Trihydrate', dosage: '500mg', frequency: 'Once daily', duration: '3 days', prescribedQty: 3, availableStock: 85 },
-    ],
-    status: 'PENDING',
-    dateOrdered: '2026-05-26 10:15',
-  },
-  {
-    id: 'rx-202',
-    patientName: 'Rajesh Kumar',
-    patientAge: 45,
-    patientGender: 'Male',
-    diagnosis: 'Routine Type 2 Diabetes Intake',
-    doctorId: 'dr-1',
-    doctorName: 'Dr. Anand Sharma',
-    items: [
-      { id: 'item-3', medicineName: 'Metformin', genericName: 'Metformin Hydrochloride', dosage: '500mg', frequency: 'Twice daily', duration: '14 days', prescribedQty: 28, availableStock: 320 },
-      { id: 'item-4', medicineName: 'Amlodipine', genericName: 'Amlodipine Besylate', dosage: '5mg', frequency: 'Once daily', duration: '7 days', prescribedQty: 7, availableStock: 15 },
-    ],
-    status: 'PENDING',
-    dateOrdered: '2026-05-26 11:30',
-  },
-];
 
 export default function PharmacistRxQueue() {
   const [prescriptions, setPrescriptions] = useState<PendingPrescription[]>([]);
@@ -92,12 +60,14 @@ export default function PharmacistRxQueue() {
   // Substitute editor states
   const [editSubstituteItemId, setEditSubstituteItemId] = useState<string | null>(null);
   const [substituteValue, setSubstituteValue] = useState('');
+  const [error, setError] = useState('');
 
   const fetchPrescriptions = async () => {
     try {
       setIsLoading(true);
       const res = await fetch('/api/prescriptions?status=SENT_TO_PHARMACY');
       if (res.ok) {
+        setError('');
         const data = await res.json();
         const mapped = data.prescriptions.map((rx: any) => {
           const items = rx.items.map((item: any) => {
@@ -118,10 +88,8 @@ export default function PharmacistRxQueue() {
           return {
             id: rx.id,
             patientName: `${rx.patient.firstName} ${rx.patient.lastName}`,
-            patientAge: rx.patient.dateOfBirth
-              ? new Date().getFullYear() - new Date(rx.patient.dateOfBirth).getFullYear()
-              : 0,
-            patientGender: rx.patient.gender || 'Male',
+            patientAge: patientAge(rx.patient.dateOfBirth),
+            patientGender: rx.patient.gender || 'Not recorded',
             diagnosis: rx.diagnosis || 'General Advice',
             doctorId: rx.doctorId,
             doctorName: `Dr. ${rx.doctor.user.firstName} ${rx.doctor.user.lastName}`,
@@ -154,7 +122,7 @@ export default function PharmacistRxQueue() {
         }
       }
     } catch (err) {
-      console.error('Failed to load prescriptions:', err);
+      setError('Unable to load prescriptions. Refresh the queue before dispensing.');
     } finally {
       setIsLoading(false);
     }
@@ -177,18 +145,9 @@ export default function PharmacistRxQueue() {
     });
   }, [prescriptions, searchQuery]);
 
-  const handleUpdateSubstitute = (itemId: string) => {
-    if (!selectedRx) return;
-
-    setSelectedRx({
-      ...selectedRx,
-      items: selectedRx.items.map((item) =>
-        item.id === itemId ? { ...item, substituteNotes: substituteValue } : item
-      ),
-    });
-
+  const handleUpdateSubstitute = (_itemId: string) => {
+    setError('Substitution requires an updated prescription from the doctor. Local substitute notes are not saved or applied to dispensing.');
     setEditSubstituteItemId(null);
-    setSubstituteValue('');
   };
 
   const handleDispense = async () => {
@@ -220,6 +179,7 @@ export default function PharmacistRxQueue() {
 
   return (
     <div className="space-y-6">
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-700">{error} <button className="underline" onClick={fetchPrescriptions}>Retry</button></p>}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 bg-white border border-slate-200 rounded-2xl shadow-soft">
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
@@ -336,7 +296,7 @@ export default function PharmacistRxQueue() {
                     Review Rx Request — #{selectedRx.id}
                   </h4>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Patient: <span className="font-bold text-slate-600">{selectedRx.patientName}</span> ({selectedRx.patientAge}y/{selectedRx.patientGender})
+                    Patient: <span className="font-bold text-slate-600">{selectedRx.patientName}</span> ({selectedRx.patientAge === null ? 'Age not recorded' : `${selectedRx.patientAge}y`}/{selectedRx.patientGender})
                   </p>
                 </div>
 

@@ -1,3 +1,6 @@
+import { Prisma } from '@prisma/client';
+import { ApiError } from '@/lib/api-error';
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
@@ -8,7 +11,7 @@ type RouteContext = {
 };
 
 // GET: Get detailed single admission record
-export async function GET(req: NextRequest, context: RouteContext) {
+async function handleGET(req: NextRequest, context: RouteContext) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -129,7 +132,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
 
     return NextResponse.json({ admission });
   } catch (error) {
-    console.error('Failed to get admission details:', error);
+    console.error('Failed to get admission details:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to get admission details' },
       { status: 500 }
@@ -138,7 +141,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
 }
 
 // PATCH: Update admission status, transfer beds, or discharge
-export async function PATCH(req: NextRequest, context: RouteContext) {
+async function handlePATCH(req: NextRequest, context: RouteContext) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -169,8 +172,14 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: 'Admission record not found' }, { status: 404 });
     }
 
+    if (status && !['ADMITTED', 'DISCHARGED', 'CANCELLED'].includes(status)) throw new ApiError(400, 'Invalid admission transition.');
+    if (['DISCHARGED', 'CANCELLED', 'TRANSFERRED'].includes(currentAdmission.status)) throw new ApiError(409, 'Closed admissions are read-only.');
+    if (status === 'CANCELLED' && currentAdmission.status !== 'REQUESTED') throw new ApiError(409, 'An active admission must be discharged.');
+    if (status === 'DISCHARGED' && currentAdmission.status !== 'ADMITTED') throw new ApiError(409, 'Only an active admission can be discharged.');
     const result = await prisma.$transaction(async (tx) => {
-      const updateData: any = {};
+      const claimed = await tx.admission.updateMany({ where: { id, updatedAt: currentAdmission.updatedAt, status: currentAdmission.status }, data: { updatedAt: new Date() } });
+      if (!claimed.count) throw new ApiError(409, 'Admission changed. Refresh before retrying.');
+      const updateData: Prisma.AdmissionUncheckedUpdateInput = {};
 
       if (attendingDoctorId) updateData.attendingDoctorId = attendingDoctorId;
       if (diagnosis) updateData.diagnosis = diagnosis;
@@ -182,13 +191,13 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       if (status === 'ADMITTED' && currentAdmission.status === 'REQUESTED') {
         const targetBedId = bedId || currentAdmission.bedId;
         if (!targetBedId) {
-          throw new Error('A bed must be assigned to admit the patient');
+          throw new ApiError(400, 'A bed must be assigned to admit the patient');
         }
 
         // Check and occupy bed
         const bed = await tx.bed.findUnique({ where: { id: targetBedId } });
-        if (!bed || bed.status === 'OCCUPIED') {
-          throw new Error('Assigned bed is not available');
+        if (!bed || bed.status !== 'VACANT') {
+          throw new ApiError(409, 'Assigned bed is not vacant');
         }
 
         await tx.bed.update({
@@ -247,8 +256,8 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
           },
         });
 
-        if (!newBed || newBed.status === 'OCCUPIED') {
-          throw new Error('New bed is not available');
+        if (!newBed || newBed.status !== 'VACANT') {
+          throw new ApiError(409, 'New bed is not vacant');
         }
 
         // Accrue charges for the old bed up to this transfer moment
@@ -314,9 +323,10 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
             await tx.iPDBill.update({
               where: { id: bill.id },
               data: {
-                roomCharges: Number(bill.roomCharges) + totalAccrued,
-                totalAmount: Number(bill.totalAmount) + totalAccrued,
-                balanceDue: Number(bill.balanceDue) + totalAccrued,
+                roomCharges: { increment: totalAccrued },
+                totalAmount: { increment: totalAccrued },
+                balanceDue: { increment: totalAccrued },
+                lastAccruedAt: transferDate,
               }
             });
           }
@@ -374,14 +384,19 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
           },
         },
       });
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
     return NextResponse.json({ admission: result });
-  } catch (error: any) {
-    console.error('Failed to update admission details:', error);
+  } catch (error: unknown) {
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') return NextResponse.json({ error: 'Admission or bed changed. Refresh before retrying.' }, { status: 409 });
+    console.error('Failed to update admission details:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
-      { error: error.message || 'Failed to update admission details' },
+      { error: 'Failed to update admission details' },
       { status: 500 }
     );
   }
 }
+
+export const GET = withClinicAccess('ipd/admissions', handleGET);
+export const PATCH = withClinicAccess('ipd/admissions', handlePATCH);

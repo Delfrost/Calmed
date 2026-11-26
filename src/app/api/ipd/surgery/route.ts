@@ -1,10 +1,13 @@
+import { Prisma } from '@prisma/client';
+import { ApiError, amount } from '@/lib/api-error';
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 import { SurgeryStatus } from '@/types';
 
 // GET: Fetch surgery schedule with filters
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -17,7 +20,7 @@ export async function GET(req: NextRequest) {
   const admissionId = searchParams.get('admissionId');
 
   try {
-    const where: any = {
+    const where: Prisma.SurgeryWhereInput = {
       clinicId: session.user.clinicId,
       ...(otRoom ? { otRoom } : {}),
       ...(surgeonId ? { surgeonId } : {}),
@@ -85,7 +88,8 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ surgeries });
   } catch (error) {
-    console.error('Failed to fetch surgeries:', error);
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    console.error('Failed to fetch surgeries:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to fetch surgeries' },
       { status: 500 }
@@ -94,7 +98,7 @@ export async function GET(req: NextRequest) {
 }
 
 // POST: Schedule a new surgery with clash checking
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -124,7 +128,7 @@ export async function POST(req: NextRequest) {
     const start = new Date(scheduledStart);
     const end = new Date(scheduledEnd);
 
-    if (start >= end) {
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start >= end) {
       return NextResponse.json(
         { error: 'scheduledStart must be before scheduledEnd' },
         { status: 400 }
@@ -202,7 +206,7 @@ export async function POST(req: NextRequest) {
         otRoom,
         scheduledStart: start,
         scheduledEnd: end,
-        estimatedCost: estimatedCost ? parseFloat(estimatedCost) : null,
+        estimatedCost: estimatedCost === undefined || estimatedCost === null || estimatedCost === '' ? null : amount(estimatedCost, 'Surgery cost'),
         notes: notes || null,
         status: 'SCHEDULED' as const,
       },
@@ -222,10 +226,14 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ surgery }, { status: 201 });
   } catch (error) {
-    console.error('Failed to schedule surgery:', error);
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    console.error('Failed to schedule surgery:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to schedule surgery' },
       { status: 500 }
     );
   }
 }
+
+export const GET = withClinicAccess('ipd/surgery', handleGET);
+export const POST = withClinicAccess('ipd/surgery', handlePOST);

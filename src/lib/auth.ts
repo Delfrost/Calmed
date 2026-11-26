@@ -2,6 +2,8 @@ import NextAuth from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import { compare } from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
+import { consumeLimit } from '@/lib/rate-limit';
+import { assertProductionSecret } from '@/lib/auth-secret';
 
 // ---------------------------------------------------------------------------
 // Module augmentation — extend NextAuth types with our custom fields
@@ -41,7 +43,11 @@ declare module '@auth/core/jwt' {
 // NextAuth configuration
 // ---------------------------------------------------------------------------
 
+const authSecret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
+if (process.env.NODE_ENV === 'production') assertProductionSecret(authSecret);
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  secret: authSecret,
   providers: [
     Credentials({
       name: 'credentials',
@@ -50,10 +56,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         password: { label: 'Password', type: 'password' },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) return null;
+        if (typeof credentials?.email !== 'string' || typeof credentials?.password !== 'string' || credentials.email.length > 200 || Buffer.byteLength(credentials.password, 'utf8') > 72) return null;
+        if (process.env.NODE_ENV === 'production' && ['doctor123', 'nurse123', 'reception123', 'pharma123', 'admin123'].includes(credentials.password)) return null;
+        const email = credentials.email.trim().toLowerCase();
+        await consumeLimit(`staff-login:${email}`, 10, 15 * 60 * 1000);
 
         const user = await prisma.user.findUnique({
-          where: { email: credentials.email as string },
+          where: { email },
           include: { doctorProfile: true },
         });
 
@@ -83,7 +92,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
   session: {
     strategy: 'jwt',
-    maxAge: 24 * 60 * 60, // 24 hours
+    maxAge: 8 * 60 * 60, // One working shift
   },
   callbacks: {
     async jwt({ token, user }) {
@@ -93,6 +102,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.firstName = user.firstName;
         token.lastName = user.lastName;
         token.doctorProfileId = user.doctorProfileId;
+      } else if (token.sub) {
+        const current = await prisma.user.findUnique({ where: { id: token.sub }, select: { isActive: true, role: true, clinicId: true } });
+        if (!current?.isActive || current.role !== token.role || current.clinicId !== token.clinicId) return null;
       }
       return token;
     },

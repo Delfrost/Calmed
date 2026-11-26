@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -22,6 +22,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { apiRequest } from '@/lib/client-api';
 
 interface InvoiceItem {
   description: string;
@@ -41,6 +42,9 @@ interface PendingInvoice {
   status: 'PENDING' | 'PAID' | 'OVERDUE';
   date: string;
   subtotal: number;
+  taxAmount?: number;
+  discountAmount?: number;
+  totalAmount?: number;
   paidAmount: number;
   balanceDue: number;
 }
@@ -54,9 +58,11 @@ function BillingContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedInvoice, setSelectedInvoice] = useState<PendingInvoice | null>(null);
   const [discountPercent, setDiscountPercent] = useState<number>(0);
-  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'UPI' | 'CARD'>('UPI');
+  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'UPI' | 'CREDIT_CARD'>('CASH');
   const [billTypeFilter, setBillTypeFilter] = useState<'ALL' | 'OPD' | 'IPD'>('ALL');
 
+  const [error, setError] = useState('');
+  const requestId = useRef('');
   // Checkout modal QR states
   const [showQRModal, setShowQRModal] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -67,6 +73,7 @@ function BillingContent() {
       setLoading(true);
       const res = await fetch('/api/billing');
       if (res.ok) {
+        setError('');
         const data = await res.json();
         const list = data.bills || [];
         setInvoices(list);
@@ -84,9 +91,9 @@ function BillingContent() {
         } else {
           setSelectedInvoice(null);
         }
-      }
+      } else { const data = await res.json(); throw new Error(data.error); }
     } catch (error) {
-      console.error('Failed to load bills:', error);
+      setError('Unable to load bills. Check the connection and refresh.');
     } finally {
       setLoading(false);
     }
@@ -107,89 +114,21 @@ function BillingContent() {
     });
   }, [invoices, searchQuery, billTypeFilter]);
 
-  // Invoice calculations
-  const totals = useMemo(() => {
-    if (!selectedInvoice) return { subtotal: 0, tax: 0, discount: 0, total: 0 };
-
-    const subtotal = selectedInvoice.items.reduce(
-      (sum, item) => sum + item.quantity * item.unitPrice,
-      0
-    );
-    const discount = subtotal * (discountPercent / 100);
-    const taxableSubtotal = subtotal - discount;
-    const tax = taxableSubtotal * 0.18; // 18% GST standard in medical
-    const total = taxableSubtotal + tax;
-
-    return { subtotal, tax, discount, total };
-  }, [selectedInvoice, discountPercent]);
-
+  // Collect only the stored outstanding balance; no blanket tax or new discount.
+  const totals = useMemo(() => ({ subtotal: selectedInvoice?.subtotal || 0, tax: selectedInvoice?.taxAmount || 0, discount: selectedInvoice?.discountAmount || 0, total: selectedInvoice?.balanceDue || 0 }), [selectedInvoice]);
+  useEffect(() => { requestId.current = crypto.randomUUID(); }, [selectedInvoice?.id]);
   const handleProcessPayment = async () => {
-    if (!selectedInvoice) return;
-    setIsProcessing(true);
-
-    if (paymentMethod === 'UPI') {
-      setShowQRModal(true);
-      setIsProcessing(false);
-    } else {
-      try {
-        const res = await fetch('/api/billing', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            billId: selectedInvoice.id,
-            billType: selectedInvoice.billType,
-            amountPaid: totals.total,
-            discountPercent,
-            paymentMethod,
-          }),
-        });
-
-        if (res.ok) {
-          setPaymentSuccess(true);
-          setTimeout(() => setPaymentSuccess(false), 2000);
-          await fetchBills();
-        } else {
-          const data = await res.json();
-          alert(data.error || 'Failed to process payment');
-        }
-      } catch (err) {
-        console.error(err);
-        alert('An unexpected error occurred');
-      } finally {
-        setIsProcessing(false);
-      }
-    }
-  };
-
-  const handleConfirmUPIPayment = async () => {
-    if (!selectedInvoice) return;
+    if (!selectedInvoice || isProcessing || totals.total <= 0) return;
+    if (!window.confirm(`Have you verified receipt of ₹${totals.total.toFixed(2)} by ${paymentMethod}? This records the payment and does not initiate a transfer.`)) return;
+    setIsProcessing(true); setError('');
     try {
-      const res = await fetch('/api/billing', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          billId: selectedInvoice.id,
-          billType: selectedInvoice.billType,
-          amountPaid: totals.total,
-          discountPercent,
-          paymentMethod: 'UPI',
-        }),
-      });
-
-      if (res.ok) {
-        setShowQRModal(false);
-        setPaymentSuccess(true);
-        setTimeout(() => setPaymentSuccess(false), 2000);
-        await fetchBills();
-      } else {
-        const data = await res.json();
-        alert(data.error || 'Failed to process payment');
-      }
-    } catch (err) {
-      console.error(err);
-      alert('An unexpected error occurred');
-    }
+      await apiRequest('/api/billing', { method: 'POST', body: JSON.stringify({ billId: selectedInvoice.id, billType: selectedInvoice.billType, amountPaid: totals.total, discountPercent: 0, paymentMethod, requestId: requestId.current }) });
+      requestId.current = crypto.randomUUID(); setPaymentSuccess(true);
+      await fetchBills();
+    } catch (error) { setError(error instanceof Error ? error.message : 'Unable to record payment. Retry with the same request.'); }
+    finally { setIsProcessing(false); }
   };
+  const handleConfirmUPIPayment = handleProcessPayment;
 
   // Stats summaries
   const stats = useMemo(() => {
@@ -211,6 +150,8 @@ function BillingContent() {
 
   return (
     <div className="space-y-6">
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
+      <p className="rounded-lg bg-blue-50 p-4 text-sm text-blue-900">Verify payment using your clinic’s bank or cash records before recording it. This desk does not initiate payments. Tax and discounts use the saved invoice; no blanket medical GST rate is applied.</p>
       {/* Overview stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-soft flex items-center justify-between">
@@ -438,7 +379,7 @@ function BillingContent() {
                         type="number"
                         min="0"
                         max="100"
-                        value={discountPercent}
+                        value={discountPercent} disabled title="Invoice adjustments must be made before collection"
                         onChange={(e) =>
                           setDiscountPercent(Math.min(100, Math.max(0, parseInt(e.target.value) || 0)))
                         }
@@ -502,7 +443,7 @@ function BillingContent() {
                     className="w-full h-10 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-100 active:scale-[0.98] flex items-center justify-center gap-1.5"
                   >
                     <CheckCircle className="h-4 w-4" />
-                    Process Payment & Settle Bill
+                    Record verified payment & Settle Bill
                   </button>
                 </div>
               )}

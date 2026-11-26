@@ -1,0 +1,13 @@
+{
+  "id": "P012",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "Connecting dispensing and collections to visiting-doctor statements would help us, and the monthly fee is manageable. But I will not move our clinic onto a prelaunch system until my receptionist, pharmacist and two doctors can complete our actual workflow without slowing the queue.",
+  "objection": "Two remote training sessions do not tell me whether the whole team will use it reliably during busy clinic hours.",
+  "would_change_my_mind": "A hands-on demonstration with our team and sample cases, followed by confirmation that the stated access, restore and billing checks have passed, would persuade me to pay for the pilot.",
+  "price_too_cheap": 1200,
+  "price_cheap": 2500,
+  "price_expensive": 4500,
+  "price_too_expensive": 6500
+}

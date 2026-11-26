@@ -45,3 +45,8 @@ yarn-error.log*
 next-env.d.ts
 
 */.sisyphus/run-continuation/ses_192627ce2ffenY7VLKdOSLP5MG.json
+
+# Private recovery archives and generated review artifacts
+/backups/
+/test-output/
+*.dump

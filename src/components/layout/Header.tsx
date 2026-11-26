@@ -1,5 +1,7 @@
 'use client';
 
+import { onCheckIn } from '@/lib/check-in-events';
+
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -36,20 +38,6 @@ interface HeaderProps {
   breadcrumbs?: Breadcrumb[];
 }
 
-const MOCK_PATIENTS = [
-  { id: 'p1', name: 'Rajesh Kumar', age: 45, gender: 'Male', phone: '+91 98765 43210', info: 'Type 2 Diabetes, Hypertension' },
-  { id: 'p2', name: 'Priya Sharma', age: 32, gender: 'Female', phone: '+91 98111 22233', info: 'Allergies: None' },
-  { id: 'p3', name: 'Amit Patel', age: 58, gender: 'Male', phone: '+91 98555 44433', info: 'Allergies: Penicillin' },
-  { id: 'p4', name: 'Sunita Devi', age: 67, gender: 'Female', phone: '+91 99998 88877', info: 'Hypertension' },
-];
-
-const MOCK_DRUGS = [
-  { id: 'd1', name: 'Paracetamol 650mg', category: 'Analgesics', stock: '120 units', status: 'in_stock' },
-  { id: 'd2', name: 'Metformin 500mg', category: 'Antidiabetics', stock: '85 units', status: 'in_stock' },
-  { id: 'd3', name: 'Cetirizine 10mg', category: 'Antihistamines', stock: '12 units', status: 'low_stock' },
-  { id: 'd4', name: 'Amoxicillin 500mg', category: 'Antibiotics', stock: '0 units', status: 'out_of_stock' },
-];
-
 interface NotificationItem {
   id: string;
   title: string;
@@ -58,33 +46,6 @@ interface NotificationItem {
   read: boolean;
   category: 'CHECK_IN' | 'STOCK' | 'LAB' | 'PAYOUT';
 }
-
-const DEFAULT_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: 'n1',
-    title: 'Stock Alert: Cetirizine 10mg',
-    description: 'Stock level has fallen below reorder threshold (12 units remaining).',
-    time: '15 mins ago',
-    read: false,
-    category: 'STOCK'
-  },
-  {
-    id: 'n2',
-    title: 'Lab Report Uploaded',
-    description: 'Amit Patel\'s CBC report has been uploaded by receptionist.',
-    time: '1 hr ago',
-    read: false,
-    category: 'LAB'
-  },
-  {
-    id: 'n3',
-    title: 'Payout Approved',
-    description: 'Revenue split payout of ₹42,500 has been paid by Rajesh Kumar.',
-    time: '3 hrs ago',
-    read: true,
-    category: 'PAYOUT'
-  }
-];
 
 // ============================================================================
 // Header Component
@@ -154,39 +115,10 @@ export default function Header({ title, breadcrumbs = [] }: HeaderProps) {
     }
   }
 
-  // Load and sync notifications from localStorage
   useEffect(() => {
-    const loadNotifications = () => {
-      const stored = localStorage.getItem('medflow-notifications');
-      if (stored) {
-        try {
-          setNotifications(JSON.parse(stored));
-        } catch {
-          setNotifications(DEFAULT_NOTIFICATIONS);
-        }
-      } else {
-        localStorage.setItem('medflow-notifications', JSON.stringify(DEFAULT_NOTIFICATIONS));
-        setNotifications(DEFAULT_NOTIFICATIONS);
-      }
-    };
-
-    loadNotifications();
-
-    // Storage listener for synchronization
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === 'medflow-notifications') {
-        loadNotifications();
-      }
-    };
-
-    window.addEventListener('storage', handleStorageChange);
-    // Custom trigger event listener
-    window.addEventListener('medflow-notif-update', loadNotifications);
-
-    return () => {
-      window.removeEventListener('storage', handleStorageChange);
-      window.removeEventListener('medflow-notif-update', loadNotifications);
-    };
+    localStorage.removeItem('medflow-notifications');
+    localStorage.removeItem('medflow-toast');
+    return onCheckIn(() => setNotifications(previous => [{ id: crypto.randomUUID(), title: 'Clinic queue updated', description: 'Refresh the queue for current check-ins.', time: 'Just now', read: false, category: 'CHECK_IN' as const }, ...previous].slice(0, 20)));
   }, []);
 
   // Listen to window scroll
@@ -260,8 +192,6 @@ export default function Header({ title, breadcrumbs = [] }: HeaderProps) {
   const handleMarkAllRead = () => {
     const updated = notifications.map(n => ({ ...n, read: true }));
     setNotifications(updated);
-    localStorage.setItem('medflow-notifications', JSON.stringify(updated));
-    window.dispatchEvent(new Event('medflow-notif-update'));
   };
 
   // Clear single notification
@@ -269,8 +199,6 @@ export default function Header({ title, breadcrumbs = [] }: HeaderProps) {
     e.stopPropagation();
     const updated = notifications.filter(n => n.id !== id);
     setNotifications(updated);
-    localStorage.setItem('medflow-notifications', JSON.stringify(updated));
-    window.dispatchEvent(new Event('medflow-notif-update'));
   };
 
   // Sign out functionality

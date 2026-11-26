@@ -1,0 +1,6 @@
+CalMed is browser-based software for one Indian polyclinic with up to 5 doctors and 15 staff, linking appointments, walk-in queues, patient records, prescriptions, pharmacy stock, billing and doctor payout reports.
+The proposed launch offer is INR 3,999 per clinic per month, or INR 39,990 prepaid for 12 months, plus an INR 9,999 one-time onboarding fee; applicable taxes are extra.
+Onboarding covers one standard CSV import, clinic setup and two remote staff-training sessions; custom integrations, travel and data cleanup cost extra.
+Request a demo directly from the founder; a 30-day paid pilot is INR 3,999 with no onboarding fee, credited toward the first annual plan if you continue within 30 days of pilot completion.
+This is a prelaunch offer: live use starts only after patient verification, access controls, backup restore and billing/stock checks pass. No production customer references, uptime guarantee, offline operation or ABDM certification are claimed.
+IPD, live insurer integrations, automated patient messaging and AI usage are outside this offer; price-sensitivity answers should quote the monthly subscription in INR, consider the separate onboarding fee, and a purchase means one clinic subscription rather than patient visits.

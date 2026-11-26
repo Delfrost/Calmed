@@ -1,0 +1,13 @@
+{
+  "id": "P003",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "I want cleaner visiting-doctor payout statements, but nearly fifty thousand rupees before tax for the first annual year is a substantial commitment to an unproven supplier. Two training sessions do not tell me whether every doctor and receptionist will actually adopt it.",
+  "objection": "I could pay the setup fee and still be reconciling paper records because staff avoid the system.",
+  "would_change_my_mind": "Show my team the complete consultation-to-dispensing-to-payout workflow using sample clinic data, then offer the pilot with onboarding waived if we continue.",
+  "price_too_cheap": 900,
+  "price_cheap": 2200,
+  "price_expensive": 3500,
+  "price_too_expensive": 5000
+}

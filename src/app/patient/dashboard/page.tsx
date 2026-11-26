@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { FileText, Download, Activity, Calendar, User, ChevronRight, Stethoscope, AlertCircle, LogOut } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -19,8 +19,6 @@ export default function PatientDashboard() {
 }
 
 function DashboardContent() {
-  const searchParams = useSearchParams();
-  const phone = searchParams.get('phone');
   const router = useRouter();
   
   const [patientData, setPatientData] = useState<any>(null);
@@ -29,14 +27,10 @@ function DashboardContent() {
   const [activeTab, setActiveTab] = useState<'prescriptions' | 'labs' | 'appointments'>('prescriptions');
 
   useEffect(() => {
-    if (!phone) {
-      router.push('/patient');
-      return;
-    }
 
     const fetchData = async () => {
       try {
-        const res = await fetch(`/api/patient-portal?phone=${encodeURIComponent(phone)}`);
+        const res = await fetch('/api/patient-portal', { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           setPatientData(data.patient);
@@ -52,7 +46,7 @@ function DashboardContent() {
     };
 
     fetchData();
-  }, [phone, router]);
+  }, [router]);
 
   if (loading) {
     return (
@@ -71,7 +65,7 @@ function DashboardContent() {
           <h2 className="text-xl font-bold text-slate-800 mb-2">Access Denied</h2>
           <p className="text-slate-500 mb-6">{error || 'Could not find patient records.'}</p>
           <button 
-            onClick={() => router.push('/patient')}
+            onClick={async () => { try { const res = await fetch('/api/patient-portal', { method: 'DELETE' }); if (!res.ok) throw new Error(); setPatientData(null); router.replace('/patient'); } catch { setError('Unable to sign out. Please retry.'); } }}
             className="w-full py-3 bg-slate-900 text-white rounded-xl font-semibold hover:bg-slate-800 transition-colors"
           >
             Try Again
@@ -100,7 +94,7 @@ function DashboardContent() {
           </div>
         </div>
         <button 
-          onClick={() => router.push('/patient')}
+          onClick={async () => { try { const res = await fetch('/api/patient-portal', { method: 'DELETE' }); if (!res.ok) throw new Error(); setPatientData(null); router.replace('/patient'); } catch { setError('Unable to sign out. Please retry.'); } }}
           className="h-10 w-10 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20 transition-colors"
           title="Sign Out"
         >
@@ -175,7 +169,7 @@ function DashboardContent() {
                         </div>
                         <button 
                           className="h-10 w-10 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center hover:bg-blue-100 transition-colors shrink-0"
-                          title="Download PDF"
+                          title="Print records or save as PDF" onClick={() => window.print()}
                         >
                           <Download className="h-5 w-5" />
                         </button>
@@ -223,13 +217,7 @@ function DashboardContent() {
                           <span>{new Date(lab.orderedAt).toLocaleDateString()}</span>
                         </div>
                       </div>
-                      <button 
-                        disabled={lab.status !== 'COMPLETED'}
-                        className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-blue-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                        title="View Report"
-                      >
-                        {lab.status === 'COMPLETED' ? <Download className="h-5 w-5" /> : <Activity className="h-5 w-5" />}
-                      </button>
+                      {lab.report?.id ? <a href={`/api/patient-portal/reports/${lab.report.id}`} className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm text-blue-700">Download report</a> : <span className="text-sm text-slate-500">Report pending</span>}
                     </div>
                   ))
                 )}

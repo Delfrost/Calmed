@@ -1,10 +1,13 @@
 import { PrismaClient } from '@prisma/client';
 import { hash } from 'bcryptjs';
+import { isDisposableDatabase } from '../src/lib/demo-database';
 
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('🌱 Seeding database...');
+  if (!isDisposableDatabase(process.env.DATABASE_URL)) throw new Error('Demo seeding is allowed only for explicitly disposable databases ending in _demo or _test. The shared Jarvis healthcare_saas database is protected.');
+  if (process.env.NODE_ENV === 'production' || process.env.RESET_DEMO_DATABASE !== 'true') throw new Error('Demo seeding resets data. Use a disposable database and explicitly set RESET_DEMO_DATABASE=true. Production seeding is forbidden.');
+  console.log('Seeding explicitly authorized disposable demo database...');
 
   // Truncate all tables to start fresh
   try {

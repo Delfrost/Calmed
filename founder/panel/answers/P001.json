@@ -1,0 +1,13 @@
+{
+  "id": "P001",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "The visiting-doctor payout reports interest me, but my existing software already runs the clinic. I cannot justify nearly INR 50,000 in the first year plus migration effort without seeing a clear improvement.",
+  "objection": "I would be paying a setup fee to move to an unproven vendor when I already have a working paid system.",
+  "would_change_my_mind": "A demo using my actual payout rules followed by a successful pilot, with the onboarding fee waived and a written comparison of total annual costs.",
+  "price_too_cheap": 800,
+  "price_cheap": 1500,
+  "price_expensive": 3000,
+  "price_too_expensive": 4500
+}

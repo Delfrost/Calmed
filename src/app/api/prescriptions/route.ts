@@ -1,9 +1,12 @@
+import { ApiError, positiveInteger } from '@/lib/api-error';
+import { validatePrescriptionItems } from '@/lib/prescription-validation';
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 
 // GET: List prescriptions (scoped to clinic, filtered by doctorId, patientId, status)
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   try {
     const session = await auth();
     if (!session?.user) {
@@ -15,8 +18,9 @@ export async function GET(req: NextRequest) {
     const doctorId = searchParams.get('doctorId');
     const status = searchParams.get('status');
     const id = searchParams.get('id');
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '20');
+    const page = positiveInteger(searchParams.get('page') || '1', 'Page');
+    const limit = positiveInteger(searchParams.get('limit') || '20', 'Limit');
+    if (limit > 100) throw new ApiError(400, 'Page size cannot exceed 100.');
     const skip = (page - 1) * limit;
 
     // Fetch single prescription by ID with tenant check
@@ -28,7 +32,7 @@ export async function GET(req: NextRequest) {
         },
         include: {
           patient: true,
-          doctor: { include: { user: true } },
+          doctor: { include: { user: { select: { id: true, firstName: true, lastName: true } } } },
           items: {
             include: { medicine: true },
           },
@@ -61,14 +65,12 @@ export async function GET(req: NextRequest) {
         orderBy: { createdAt: 'desc' },
         include: {
           patient: {
-            select: { id: true, firstName: true, lastName: true, phone: true, gender: true, bloodGroup: true },
+            select: { id: true, firstName: true, lastName: true, phone: true, gender: true, bloodGroup: true, dateOfBirth: true },
           },
           doctor: {
             include: { user: { select: { firstName: true, lastName: true } } },
           },
-          items: {
-            include: { medicine: { select: { name: true, genericName: true } } },
-          },
+          items: { include: { medicine: { include: { batches: { where: { status: 'ACTIVE', quantity: { gt: 0 }, expiryDate: { gt: new Date() } } } } } } },
           labOrders: {
             include: { labTest: { select: { name: true, category: true } } },
           },
@@ -85,29 +87,27 @@ export async function GET(req: NextRequest) {
       pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
     });
   } catch (error) {
-    console.error('Failed to fetch prescriptions:', error);
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    console.error('Failed to fetch prescriptions:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json({ error: 'Failed to fetch prescriptions' }, { status: 500 });
   }
 }
 
 // POST: Create a new prescription (as DRAFT by default)
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const session = await auth();
     if (!session?.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (!['ADMIN', 'DOCTOR'].includes(session.user.role)) throw new ApiError(403, 'Only a doctor can prescribe.');
     const body = await req.json();
+    validatePrescriptionItems(body.items || []);
     const { patientId, doctorId, appointmentId, diagnosis, notes, vitals, items, labOrders } = body;
 
     let effectiveDoctorId = session.user.doctorProfileId || doctorId;
-    if (!effectiveDoctorId) {
-      const defaultDoctor = await prisma.doctorProfile.findFirst({
-        where: { user: { clinicId: session.user.clinicId } },
-      });
-      effectiveDoctorId = defaultDoctor?.id;
-    }
+    if (session.user.role === 'DOCTOR' && !session.user.doctorProfileId) throw new ApiError(403, 'An active doctor profile is required to prescribe.');
 
     if (!patientId || !effectiveDoctorId) {
       return NextResponse.json({ error: 'patientId and doctorId are required' }, { status: 400 });
@@ -123,6 +123,8 @@ export async function POST(req: NextRequest) {
     if (!patient) {
       return NextResponse.json({ error: 'Patient not found' }, { status: 404 });
     }
+
+    if (appointmentId && !await prisma.appointment.findFirst({ where: { id: appointmentId, clinicId: session.user.clinicId, patientId, doctorId: effectiveDoctorId } })) throw new ApiError(400, 'The appointment must match this patient and prescribing doctor.');
 
     // Create prescription with items and lab orders in a transaction
     const prescription = await prisma.$transaction(async (tx) => {
@@ -178,7 +180,11 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ prescription }, { status: 201 });
   } catch (error) {
-    console.error('Failed to create prescription:', error);
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    console.error('Failed to create prescription:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json({ error: 'Failed to create prescription' }, { status: 500 });
   }
 }
+
+export const GET = withClinicAccess('prescriptions', handleGET);
+export const POST = withClinicAccess('prescriptions', handlePOST);

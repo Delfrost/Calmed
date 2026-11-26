@@ -1,10 +1,12 @@
+import { Prisma } from '@prisma/client';
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 
 // GET: List appointments for a date and optional doctorId
 // Query params: ?date=YYYY-MM-DD&doctorId=<id>
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -15,15 +17,13 @@ export async function GET(req: NextRequest) {
   const doctorId = searchParams.get('doctorId');
 
   try {
-    let walkins: any[] = [];
-    let surgeries: any[] = [];
 
     const startOfDay = dateStr ? new Date(dateStr) : new Date();
     startOfDay.setHours(0, 0, 0, 0);
     const endOfDay = dateStr ? new Date(dateStr) : new Date();
     endOfDay.setHours(23, 59, 59, 999);
 
-    const where: Record<string, any> = {
+    const where: Prisma.AppointmentWhereInput = {
       clinicId: session.user.clinicId,
     };
 
@@ -71,7 +71,7 @@ export async function GET(req: NextRequest) {
     });
 
     // Query Checked-in QueueTokens for the day
-    walkins = await prisma.queueToken.findMany({
+    const walkins = await prisma.queueToken.findMany({
       where: {
         clinicId: session.user.clinicId,
         createdAt: { gte: startOfDay, lte: endOfDay },
@@ -93,7 +93,7 @@ export async function GET(req: NextRequest) {
     });
 
     // Query Surgeries for the day (OT Calendar Schedules)
-    surgeries = await prisma.surgery.findMany({
+    const surgeries = await prisma.surgery.findMany({
       where: {
         clinicId: session.user.clinicId,
         scheduledStart: { gte: startOfDay, lte: endOfDay },
@@ -120,7 +120,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ appointments, walkins, surgeries });
   } catch (error) {
-    console.error('Failed to fetch appointments:', error);
+    console.error('Failed to fetch appointments:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to fetch appointments' },
       { status: 500 }
@@ -130,7 +130,7 @@ export async function GET(req: NextRequest) {
 
 // POST: Create a new appointment and auto-create a QueueToken
 // Body: { date, timeSlot, patientId, doctorId, type?, notes? }
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -164,7 +164,7 @@ export async function POST(req: NextRequest) {
     // Verify the doctor exists
     const doctor = await prisma.doctorProfile.findUnique({
       where: { id: doctorId },
-      select: { id: true, userId: true },
+      select: { id: true, userId: true, consultationFee: true },
     });
     if (!doctor) {
       return NextResponse.json(
@@ -174,6 +174,7 @@ export async function POST(req: NextRequest) {
     }
 
     const appointmentDate = new Date(date);
+    if (!Number.isFinite(appointmentDate.getTime())) return NextResponse.json({ error: 'Invalid appointment date.' }, { status: 400 });
 
     // Use a transaction to create both appointment and queue token atomically
     const result = await prisma.$transaction(async (tx) => {
@@ -221,8 +222,15 @@ export async function POST(req: NextRequest) {
         },
       });
 
+      const clinic = await tx.clinic.findUniqueOrThrow({ where: { id: clinicId }, select: { consultationFee: true } });
+      const fee = doctor.consultationFee ?? clinic.consultationFee;
+      if (fee.gt(0)) await tx.invoice.create({ data: {
+        clinicId, patientId, appointmentId: appointment.id, invoiceNumber: `CONS-${appointment.id}`,
+        subtotal: fee, totalAmount: fee, balanceDue: fee,
+        items: { create: { type: 'CONSULTATION', description: 'Consultation', quantity: 1, unitPrice: fee, totalPrice: fee, referenceId: appointment.id, referenceType: 'CONSULTATION' } },
+      } });
       return { appointment, queueToken };
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
     return NextResponse.json(
       {
@@ -232,10 +240,13 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
-    console.error('Failed to create appointment:', error);
+    console.error('Failed to create appointment:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to create appointment' },
       { status: 500 }
     );
   }
 }
+
+export const GET = withClinicAccess('appointments', handleGET);
+export const POST = withClinicAccess('appointments', handlePOST);

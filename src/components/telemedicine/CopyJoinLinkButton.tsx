@@ -3,16 +3,17 @@
 import { useState } from 'react';
 import { Copy, Check } from 'lucide-react';
 
-export default function CopyJoinLinkButton() {
+export default function CopyJoinLinkButton({ roomName }: { roomName: string }) {
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState('');
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(`https://meet.jit.si/${roomName}`);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {
-      console.error('Failed to copy join link:', err);
+      setError('Copy failed. Please allow clipboard access and retry.');
     }
   };
 
@@ -30,7 +31,7 @@ export default function CopyJoinLinkButton() {
       ) : (
         <>
           <Copy className="h-3.5 w-3.5" />
-          <span>Copy Join Link</span>
+          <span>{error || 'Copy patient video link'}</span>
         </>
       )}
     </button>

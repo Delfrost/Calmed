@@ -505,7 +505,7 @@ export interface PatientInfo {
   id: string;
   firstName: string;
   lastName: string;
-  age: number;
+  age: number | null;
   gender: string;
   bloodGroup: string;
   phone: string;
@@ -675,8 +675,8 @@ export interface Surgery {
   actualStart?: Date | string | null;
   actualEnd?: Date | string | null;
   status: SurgeryStatus;
-  preOpChecklist?: any | null; // JSON
-  postOpChecklist?: any | null; // JSON
+  preOpChecklist?: Record<string, boolean> | null; // JSON
+  postOpChecklist?: Record<string, boolean> | null; // JSON
   estimatedCost?: number | null;
   notes?: string | null;
   createdAt: Date | string;

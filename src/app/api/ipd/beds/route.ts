@@ -1,3 +1,6 @@
+import { withClinicAccess } from '@/lib/api-access';
+import { Prisma } from '@prisma/client';
+import { ApiError } from '@/lib/api-error';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
@@ -5,7 +8,7 @@ import { BedStatus, WardType } from '@/types';
 
 // GET: Fetch all beds with their ward and room details
 // Query filters: ?status=VACANT&wardType=ICU
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -57,7 +60,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ beds });
   } catch (error) {
-    console.error('Failed to fetch beds:', error);
+    console.error('Failed to fetch beds:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to fetch beds' },
       { status: 500 }
@@ -66,7 +69,7 @@ export async function GET(req: NextRequest) {
 }
 
 // PATCH: Update specific bed status (e.g. VACANT, MAINTENANCE, HOUSEKEEPING)
-export async function PATCH(req: NextRequest) {
+async function handlePATCH(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -102,7 +105,11 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const updatedBed = await prisma.bed.update({
+    if (!['VACANT', 'MAINTENANCE', 'HOUSEKEEPING', 'RESERVED'].includes(status)) throw new ApiError(400, 'Allocate occupied beds through admissions.');
+    const updatedBed = await prisma.$transaction(async tx => {
+      const occupied = await tx.admission.count({ where: { bedId: id, status: 'ADMITTED' } });
+      if (occupied) throw new ApiError(409, 'Discharge or transfer the patient before changing this bed.');
+      return tx.bed.update({
       where: { id },
       data: {
         status: status as BedStatus,
@@ -114,14 +121,20 @@ export async function PATCH(req: NextRequest) {
           },
         },
       },
-    });
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
     return NextResponse.json({ bed: updatedBed });
   } catch (error) {
-    console.error('Failed to update bed status:', error);
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') return NextResponse.json({ error: 'Bed allocation changed. Refresh before retrying.' }, { status: 409 });
+    console.error('Failed to update bed status:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to update bed status' },
       { status: 500 }
     );
   }
 }
+
+export const GET = withClinicAccess('ipd/beds', handleGET);
+export const PATCH = withClinicAccess('ipd/beds', handlePATCH);

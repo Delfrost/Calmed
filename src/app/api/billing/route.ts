@@ -1,9 +1,13 @@
+import { Prisma } from '@prisma/client';
+import { ApiError } from '@/lib/api-error';
+import { recordPayment } from '@/lib/billing';
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 
 // GET: Retrieve a unified queue of pending billing records (both OPD Invoices & IPD Bills)
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -13,7 +17,7 @@ export async function GET(req: NextRequest) {
   const typeFilter = searchParams.get('type') || 'ALL'; // 'ALL' | 'OPD' | 'IPD'
 
   try {
-    const unifiedBills: any[] = [];
+    const unifiedBills: ({ date: string } & Record<string, unknown>)[] = [];
 
     // 1. Fetch IPD Bills (Inpatient)
     if (typeFilter === 'ALL' || typeFilter === 'IPD') {
@@ -32,7 +36,7 @@ export async function GET(req: NextRequest) {
               patient: true,
               attendingDoctor: {
                 include: {
-                  user: true,
+                  user: { select: { id: true, firstName: true, lastName: true } },
                 },
               },
             },
@@ -87,7 +91,7 @@ export async function GET(req: NextRequest) {
             include: {
               doctor: {
                 include: {
-                  user: true,
+                  user: { select: { id: true, firstName: true, lastName: true } },
                 },
               },
             },
@@ -138,109 +142,23 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ bills: unifiedBills });
   } catch (error) {
-    console.error('Failed to query unified bills:', error);
+    console.error('Failed to query unified bills:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json({ error: 'Failed to query unified bills' }, { status: 500 });
   }
 }
 
-// POST: Settle payment for an invoice or IPD bill at the main billing desk
-export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
+// POST: Record a verified external payment exactly once.
+async function handlePOST(req: NextRequest) {
+  const session = (await auth())!;
+  const body = await req.json();
   try {
-    const body = await req.json();
-    const { billId, billType, amountPaid, discountPercent = 0, paymentMethod } = body;
-
-    if (!billId || !billType || amountPaid === undefined) {
-      return NextResponse.json({ error: 'billId, billType, and amountPaid are required' }, { status: 400 });
-    }
-
-    const payAmount = parseFloat(amountPaid);
-
-    const result = await prisma.$transaction(async (tx) => {
-      if (billType === 'IPD') {
-        const ipdBill = await tx.iPDBill.findUnique({
-          where: { id: billId },
-        });
-
-        if (!ipdBill) {
-          throw new Error('IPD Bill not found');
-        }
-
-        const newPaid = Number(ipdBill.paidAmount) + payAmount;
-        const newBalance = Math.max(0, Number(ipdBill.balanceDue) - payAmount);
-
-        // Record payment item
-        await tx.iPDBillItem.create({
-          data: {
-            ipdBillId: ipdBill.id,
-            category: 'MISC',
-            description: `Payment Received (${paymentMethod})`,
-            quantity: 1,
-            unitPrice: -payAmount,
-            totalPrice: -payAmount,
-            date: new Date(),
-            referenceType: 'PAYMENT',
-          },
-        });
-
-        // If balance is fully settled, transition admission bed to HOUSEKEEPING and update status
-        const isFullySettled = newBalance <= 0;
-
-        const updated = await tx.iPDBill.update({
-          where: { id: billId },
-          data: {
-            paidAmount: newPaid,
-            balanceDue: newBalance,
-          },
-        });
-
-        return { bill: updated, message: 'IPD Bill payment successfully posted' };
-      } else {
-        // OPD Invoice
-        const invoice = await tx.invoice.findUnique({
-          where: { id: billId },
-        });
-
-        if (!invoice) {
-          throw new Error('OPD Invoice not found');
-        }
-
-        const newPaid = Number(invoice.paidAmount) + payAmount;
-        const newBalance = Math.max(0, Number(invoice.balanceDue) - payAmount);
-        const isSettled = newBalance <= 0;
-
-        const updated = await tx.invoice.update({
-          where: { id: billId },
-          data: {
-            paidAmount: newPaid,
-            balanceDue: newBalance,
-            status: isSettled ? 'PAID' : 'PENDING',
-            paidAt: isSettled ? new Date() : null,
-          },
-        });
-
-        // Create a Payment log
-        await tx.payment.create({
-          data: {
-            invoiceId: billId,
-            amount: payAmount,
-            method: paymentMethod as any,
-            transactionId: `TXN-${Math.floor(10000 + Math.random() * 90000)}`,
-            receivedBy: session.user.id,
-          },
-        });
-
-        return { bill: updated, message: 'OPD Invoice payment successfully posted' };
-      }
-    });
-
+    const result = await prisma.$transaction(tx => recordPayment(tx, body, session.user.clinicId, session.user.id), { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     return NextResponse.json(result);
-  } catch (error: any) {
-    console.error('Failed to post unified payment:', error);
-    return NextResponse.json({ error: error.message || 'Failed to post unified payment' }, { status: 500 });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2034', 'P2002'].includes(error.code)) throw new ApiError(409, 'Payment processing conflicted with another update. Refresh and retry with the same request ID.');
+    throw error;
   }
 }
+
+export const GET = withClinicAccess('billing', handleGET);
+export const POST = withClinicAccess('billing', handlePOST);

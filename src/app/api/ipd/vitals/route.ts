@@ -1,9 +1,11 @@
+import { withClinicAccess } from '@/lib/api-access';
+import { ApiError, optionalNumber } from '@/lib/api-error';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 
 // GET: Fetch vitals logs for an admission
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -40,7 +42,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ vitalsLogs });
   } catch (error) {
-    console.error('Failed to fetch vitals logs:', error);
+    console.error('Failed to fetch vitals logs:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to fetch vitals logs' },
       { status: 500 }
@@ -49,7 +51,7 @@ export async function GET(req: NextRequest) {
 }
 
 // POST: Record new vitals log
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -88,13 +90,13 @@ export async function POST(req: NextRequest) {
     const vitalsLog = await prisma.vitalsLog.create({
       data: {
         admissionId,
-        temperature: temperature !== undefined && temperature !== '' ? parseFloat(temperature) : null,
-        systolicBP: systolicBP !== undefined && systolicBP !== '' ? parseInt(systolicBP) : null,
-        diastolicBP: diastolicBP !== undefined && diastolicBP !== '' ? parseInt(diastolicBP) : null,
-        heartRate: heartRate !== undefined && heartRate !== '' ? parseInt(heartRate) : null,
-        spO2: spO2 !== undefined && spO2 !== '' ? parseInt(spO2) : null,
-        respiratoryRate: respiratoryRate !== undefined && respiratoryRate !== '' ? parseInt(respiratoryRate) : null,
-        painScale: painScale !== undefined && painScale !== '' ? parseInt(painScale) : null,
+        temperature: optionalNumber(temperature, 'temperature', 50, 130, false),
+        systolicBP: optionalNumber(systolicBP, 'systolic BP', 0, 400),
+        diastolicBP: optionalNumber(diastolicBP, 'diastolic BP', 0, 400),
+        heartRate: optionalNumber(heartRate, 'heart rate', 0, 400),
+        spO2: optionalNumber(spO2, 'oxygen saturation', 0, 100),
+        respiratoryRate: optionalNumber(respiratoryRate, 'respiratory rate', 0, 150),
+        painScale: optionalNumber(painScale, 'pain scale', 0, 10),
         notes: notes || null,
         recordedBy: session.user.id,
       },
@@ -102,10 +104,14 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ vitalsLog }, { status: 201 });
   } catch (error) {
-    console.error('Failed to create vitals log:', error);
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    console.error('Failed to create vitals log:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to create vitals log' },
       { status: 500 }
     );
   }
 }
+
+export const GET = withClinicAccess('ipd/vitals', handleGET);
+export const POST = withClinicAccess('ipd/vitals', handlePOST);

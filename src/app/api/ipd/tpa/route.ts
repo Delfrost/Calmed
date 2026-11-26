@@ -1,10 +1,13 @@
+import { Prisma } from '@prisma/client';
+import { ApiError, amount } from '@/lib/api-error';
+import { withClinicAccess } from '@/lib/api-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 import { TPAStatus } from '@/types';
 
 // GET: Fetch TPA insurance records
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -15,7 +18,7 @@ export async function GET(req: NextRequest) {
   const search = searchParams.get('search') || '';
 
   try {
-    const where: any = {
+    const where: Prisma.TPARecordWhereInput = {
       admission: {
         clinicId: session.user.clinicId,
       },
@@ -67,7 +70,8 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ tpaRecords });
   } catch (error) {
-    console.error('Failed to fetch TPA records:', error);
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    console.error('Failed to fetch TPA records:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to fetch TPA records' },
       { status: 500 }
@@ -76,7 +80,7 @@ export async function GET(req: NextRequest) {
 }
 
 // POST: Create TPA record
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -124,10 +128,10 @@ export async function POST(req: NextRequest) {
         policyNumber,
         tpaName: tpaName || null,
         memberId: memberId || null,
-        preAuthAmount: preAuthAmount ? parseFloat(preAuthAmount) : null,
-        approvedAmount: approvedAmount ? parseFloat(approvedAmount) : null,
-        claimAmount: claimAmount ? parseFloat(claimAmount) : null,
-        settledAmount: settledAmount ? parseFloat(settledAmount) : null,
+        preAuthAmount: preAuthAmount === null || preAuthAmount === undefined || preAuthAmount === '' ? null : amount(preAuthAmount, 'Insurance amount'),
+        approvedAmount: approvedAmount === null || approvedAmount === undefined || approvedAmount === '' ? null : amount(approvedAmount, 'Insurance amount'),
+        claimAmount: claimAmount === null || claimAmount === undefined || claimAmount === '' ? null : amount(claimAmount, 'Insurance amount'),
+        settledAmount: settledAmount === null || settledAmount === undefined || settledAmount === '' ? null : amount(settledAmount, 'Insurance amount'),
         status: status as TPAStatus,
         notes: notes || null,
       },
@@ -135,7 +139,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ tpaRecord }, { status: 201 });
   } catch (error) {
-    console.error('Failed to create TPA record:', error);
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    console.error('Failed to create TPA record:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to create TPA record' },
       { status: 500 }
@@ -144,7 +149,7 @@ export async function POST(req: NextRequest) {
 }
 
 // PATCH: Update TPA record
-export async function PATCH(req: NextRequest) {
+async function handlePATCH(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -183,16 +188,16 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'TPA record not found' }, { status: 404 });
     }
 
-    const updateData: any = {};
+    const updateData: Prisma.TPARecordUncheckedUpdateInput = {};
     if (status) updateData.status = status as TPAStatus;
     if (insurerName) updateData.insurerName = insurerName;
     if (policyNumber) updateData.policyNumber = policyNumber;
     if (tpaName !== undefined) updateData.tpaName = tpaName;
     if (memberId !== undefined) updateData.memberId = memberId;
-    if (preAuthAmount !== undefined) updateData.preAuthAmount = preAuthAmount ? parseFloat(preAuthAmount) : null;
-    if (approvedAmount !== undefined) updateData.approvedAmount = approvedAmount ? parseFloat(approvedAmount) : null;
-    if (claimAmount !== undefined) updateData.claimAmount = claimAmount ? parseFloat(claimAmount) : null;
-    if (settledAmount !== undefined) updateData.settledAmount = settledAmount ? parseFloat(settledAmount) : null;
+    if (preAuthAmount !== undefined) updateData.preAuthAmount = preAuthAmount === null || preAuthAmount === undefined || preAuthAmount === '' ? null : amount(preAuthAmount, 'Insurance amount');
+    if (approvedAmount !== undefined) updateData.approvedAmount = approvedAmount === null || approvedAmount === undefined || approvedAmount === '' ? null : amount(approvedAmount, 'Insurance amount');
+    if (claimAmount !== undefined) updateData.claimAmount = claimAmount === null || claimAmount === undefined || claimAmount === '' ? null : amount(claimAmount, 'Insurance amount');
+    if (settledAmount !== undefined) updateData.settledAmount = settledAmount === null || settledAmount === undefined || settledAmount === '' ? null : amount(settledAmount, 'Insurance amount');
     if (preAuthDocUrl !== undefined) updateData.preAuthDocUrl = preAuthDocUrl;
     if (claimDocUrl !== undefined) updateData.claimDocUrl = claimDocUrl;
     if (notes !== undefined) updateData.notes = notes;
@@ -204,10 +209,15 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ tpaRecord });
   } catch (error) {
-    console.error('Failed to update TPA record:', error);
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    console.error('Failed to update TPA record:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.json(
       { error: 'Failed to update TPA record' },
       { status: 500 }
     );
   }
 }
+
+export const GET = withClinicAccess('ipd/tpa', handleGET);
+export const POST = withClinicAccess('ipd/tpa', handlePOST);
+export const PATCH = withClinicAccess('ipd/tpa', handlePATCH);

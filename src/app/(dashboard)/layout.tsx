@@ -1,5 +1,8 @@
 'use client';
 
+import { useEffect, useState } from 'react';
+import { apiRequest } from '@/lib/client-api';
+import type { ClinicIdentityResponse } from '@/lib/clinic-identity';
 import { useSession } from 'next-auth/react';
 import { usePathname } from 'next/navigation';
 import Sidebar from '@/components/layout/Sidebar';
@@ -22,6 +25,13 @@ export default function DashboardLayout({
 }) {
   const pathname = usePathname();
   const { data: session } = useSession();
+
+  const [clinicName, setClinicName] = useState('CalMed');
+  useEffect(() => {
+    const load = () => { apiRequest<ClinicIdentityResponse>('/api/clinic').then(data => setClinicName(data.clinic.name)).catch(() => setClinicName('CalMed')); };
+    load(); window.addEventListener('calmed-clinic-updated', load);
+    return () => window.removeEventListener('calmed-clinic-updated', load);
+  }, []);
 
   // Resolve role dynamically based on active path
   let role = UserRole.DOCTOR;
@@ -90,7 +100,7 @@ export default function DashboardLayout({
       <Sidebar 
         role={role} 
         userName={activeName}
-        clinicName="MedFlow Clinic"
+        clinicName={clinicName}
       />
 
       {/* Main content area — offset by sidebar width on desktop */}

@@ -1,0 +1,13 @@
+{
+  "id": "P007",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "Linking our walk-ins and pharmacy could help, but I cannot move patient records into a prelaunch system before I see who can access them and a backup actually restored. Our paper and Excel routine works, and two remote sessions do not yet convince me reception can switch without slowing the queue.",
+  "objection": "I need proof that records are protected and recoverable, plus a practical way for my staff to learn while the clinic keeps running.",
+  "would_change_my_mind": "A supervised demonstration with our sample workflow, including a verified export and backup restore, followed by staff completing reception and pharmacy tasks successfully in the pilot.",
+  "price_too_cheap": 1000,
+  "price_cheap": 2200,
+  "price_expensive": 3500,
+  "price_too_expensive": 5000
+}
