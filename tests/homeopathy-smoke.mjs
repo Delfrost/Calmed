@@ -9,7 +9,7 @@ const patient = 'jeevandeep-demo-patient-1';
 const api = '/api/homeopathy';
 const jars = new Map();
 
-async function verifySpeech(ticket, pcm) {
+async function verifySpeech(ticket, pcm, reference) {
   const require = createRequire(import.meta.url);
   const Socket = require('next/dist/compiled/ws');
   let updates = [];
@@ -34,12 +34,33 @@ async function verifySpeech(ticket, pcm) {
       }
     });
   });
-  const spoken = updates.filter((line) => line.text && line.speaker > 0 && line.start && line.end);
-  assert.ok(new Set(spoken.map((line) => line.speaker)).size >= 2, 'The two reference voices should get distinct acoustic tracks.');
+  const seconds = (value) => typeof value === 'number' ? value : value.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
+  const spoken = updates.filter((line) => line.text && line.speaker > 0 && line.start && line.end)
+    .map((line) => ({ ...line, start: seconds(line.start), end: seconds(line.end) }));
+  const ids = [...new Set(spoken.map((line) => line.speaker))];
+  assert.equal(ids.length, 2, 'The two reference voices should get distinct acoustic tracks.');
   const words = spoken.map((line) => line.text).join(' ');
   assert.match(words, /microphone|normally/i);
   assert.match(words, /\b(aap|thakaan|hafte|hafton|subah)\b|[\u0900-\u097F]/i);
-  console.log('The synthetic consultation produced English and Hindi text on two distinct acoustic tracks.');
+  let total = 0;
+  let assigned = 0;
+  let agreement = 0;
+  for (let frame = 0; frame < 210; frame++) {
+    const t = (frame + 0.5) / 10;
+    const expected = reference.find((line) => line.start <= t && t < line.end);
+    if (!expected) continue;
+    total++;
+    const actual = spoken.filter((line) => line.start <= t && t < line.end);
+    if (actual.length !== 1) continue;
+    assigned++;
+    if (actual[0].speaker === ids[expected.speaker - 1]) agreement++;
+  }
+  const coverage = assigned / total;
+  const precision = Math.max(agreement, assigned - agreement) / Math.max(assigned, 1);
+  console.log(`Synthetic diarization: ${(coverage * 100).toFixed(1)}% speech coverage, ${(precision * 100).toFixed(1)}% correct speaker among assigned frames.`);
+  assert.ok(coverage >= 0.65, 'Too much reference speech was left without a speaker.');
+  assert.ok(precision >= 0.8, 'Too much assigned speech went to the wrong speaker.');
+  assert.ok(spoken.every((line) => line.start >= 0 && line.end >= line.start && line.end <= 21.5), 'Timestamp falls outside the source recording.');
 }
 
 async function request(path, { role = 'public', method = 'GET', body, status = 200, headers = {} } = {}) {
@@ -95,16 +116,22 @@ try {
   const transcript = records.map(({ id, speaker, start, end, text }) => ({ id, speaker, start, end, text }));
   if (process.env.HOMEOPATHY_SMOKE_SPEECH === 'true') {
     const { ticket } = await (await request(`${session}&action=ticket`, { role: 'doctor', method: 'POST' })).json();
-    await verifySpeech(ticket, fixture.subarray(44, 44 + 32000 * 21));
+    await verifySpeech(ticket, fixture.subarray(44, 44 + 32000 * 21), records);
   }
   await request(audio, { role: 'receptionist', status: 404 });
   await request(audio, { role: 'doctor', method: 'PUT', body: new Uint8Array([1, 2]), status: 400 });
   await request(audio, { role: 'doctor', method: 'PUT', body: fixture });
   const range = await request(audio, { role: 'doctor', headers: { Range: 'bytes=0-43' }, status: 206 });
   assert.deepEqual(Buffer.from(await range.arrayBuffer()), fixture.subarray(0, 44));
+  await request(`${session}&action=transcript`, {
+    role: 'doctor', method: 'POST', status: 400, body: { transcript, voiceSamples: [{ role: 'Visitor', start: 0, end: 4 }] },
+  });
   const saved = await (await request(`${session}&action=transcript`, {
-    role: 'doctor', method: 'POST', body: { transcript },
+    role: 'doctor', method: 'POST', body: { transcript, voiceSamples: [{ role: 'Doctor', start: 0, end: 4 }] },
   })).json();
+  assert.equal(saved.review[0].speaker, 'Doctor');
+  assert.equal(saved.review[0].section, null);
+  assert.equal(saved.review[2].speaker, 'Unconfirmed');
   await request(session, { role: 'doctor', method: 'PATCH', status: 400, body: { review: saved.review, approve: true, revision: saved.revision } });
   const review = records.map(({ id, speaker, section }) => ({
     id, speaker: speaker === 1 ? 'Doctor' : 'Patient', correction: id === 2 ? 'Reviewed question.' : null, section,

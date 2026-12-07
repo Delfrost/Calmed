@@ -54,3 +54,4 @@ The timing targets require the physical microphone rehearsal. Recognition and sp
 
 For a scripted check on the seeded disposable database, run `node tests/homeopathy-smoke.mjs`. Set `HOMEOPATHY_SMOKE_SPEECH=true` to stream the fixture through the running speech service, or `HOMEOPATHY_SMOKE_NOTES=true` to include a real Ollama draft.
 On Windows, `node tests/homeopathy-browser.mjs` checks playback, seeking, and the mic preview in Chrome using the synthetic WAV as its microphone input.
+See [the microphone and speaker evaluation](../evals.md) for the full test run, the measured speaker scores, and the external microphone checklist.

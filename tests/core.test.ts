@@ -81,23 +81,23 @@ test('voice samples name distinct acoustic tracks independently of pauses and tu
   assert.equal(defaultReview(lines.map((line) => ({ ...line, speaker: 7 })), [...samples])[2].speaker, 'Unconfirmed');
 });
 
-test('microphone worklet preserves sample-based duration across pauses at 44.1 and 48 kHz', () => {
-  for (const inputRate of [44100, 48000]) {
+test('microphone worklet preserves duration, applies input boost and reports clipping', () => {
+  for (const [inputRate, gain] of [[16000, 2], [44100, 1], [48000, 4]]) {
     const events: unknown[] = [];
     class Processor {
       port: { postMessage: (value: unknown) => void; onmessage: (event: { data: string }) => void } = {
         postMessage: (value) => { events.push(value); }, onmessage: () => {},
       };
     }
-    let Capture: (new () => Processor & { process: (inputs: Float32Array[][]) => void }) | undefined;
+    let Capture: (new (options: { processorOptions: { gain: number } }) => Processor & { process: (inputs: Float32Array[][]) => void }) | undefined;
     runInNewContext(readFileSync('public/homeopathy-audio.js', 'utf8'), {
       Int16Array, AudioWorkletProcessor: Processor, sampleRate: inputRate,
       registerProcessor: (_name: string, implementation: typeof Capture) => { Capture = implementation; },
     });
-    const capture = new Capture!();
+    const capture = new Capture!({ processorOptions: { gain } });
     const push = (samples: number) => {
       for (let offset = 0; offset < samples; offset += 128) {
-        capture.process([[new Float32Array(Math.min(128, samples - offset)).fill(0.5)]]);
+        capture.process([[new Float32Array(Math.min(128, samples - offset)).fill(0.4)]]);
       }
     };
     capture.port.onmessage({ data: 'resume' });
@@ -107,9 +107,24 @@ test('microphone worklet preserves sample-based duration across pauses at 44.1 a
     capture.port.onmessage({ data: 'resume' });
     push(inputRate - 47);
     capture.port.onmessage({ data: 'finish' });
-    assert.equal(events.filter((value) => value instanceof ArrayBuffer).reduce((sum, chunk) => sum + chunk.byteLength, 0), 64000);
+    const frames = events.filter((value) => value instanceof ArrayBuffer);
+    assert.equal(frames.reduce((sum, chunk) => sum + chunk.byteLength, 0), 64000);
+    const expected = Math.round(Math.min(0.4 * gain, 1) * 32767);
+    for (const frame of frames) assert.ok(new Int16Array(frame).every((sample) => sample === expected));
+    assert.ok(events.some((value) => typeof value === 'number' && Math.abs(value - 0.4 * gain) < 0.00001));
     assert.equal(events.at(-1), 'finish');
   }
+});
+
+test('mixed or unheard voice samples cannot claim another speaker', () => {
+  const lines = snapshot([
+    { speaker: 1, start: 0, end: 2, text: 'First voice' },
+    { speaker: 2, start: 2, end: 4, text: 'Other voice in the sample' },
+    { speaker: -1, start: 4, end: 8, text: 'Unassigned speech' },
+    { speaker: 1, start: 8, end: 12, text: 'Follow-up' },
+  ]);
+  const review = defaultReview(lines, [{ role: 'Doctor', start: 0, end: 4 }, { role: 'Patient', start: 4, end: 8 }]);
+  assert.ok(review.every(({ speaker }) => speaker === 'Unconfirmed'));
 });
 
 test('body limits count streamed bytes without trusting content-length', async () => {

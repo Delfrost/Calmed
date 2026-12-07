@@ -36,6 +36,11 @@ function clock(sec: number) {
   return `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 }
 
+function passageTime(sec: number) {
+  const centiseconds = Math.round(sec * 100);
+  return `${clock(Math.floor(centiseconds / 100))}.${String(centiseconds % 100).padStart(2, '0')}`;
+}
+
 export default function CaseHistory({ patients, initialPatient }: { patients: Patient[]; initialPatient?: string }) {
   const [patient, setPatient] = useState(initialPatient ?? patients[0]?.id ?? '');
   const [history, setHistory] = useState<SavedSession[]>([]);
@@ -45,6 +50,8 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
   const [provisional, setProvisional] = useState('');
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [device, setDevice] = useState('');
+  const [inputGain, setInputGain] = useState(1);
+  const [inputName, setInputName] = useState('');
   const [level, setLevel] = useState(0);
   const [duration, setDuration] = useState(0);
   const [mode, setMode] = useState<Mode>('idle');
@@ -73,6 +80,22 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
   const operation = useRef(false);
   const afterOperation = useRef<(() => void) | null>(null);
 
+  function refreshInputs() {
+    const media = navigator.mediaDevices;
+    if (!media) return;
+    void media.enumerateDevices().then((entries) => {
+      if (mounted.current) setDevices(entries.filter((entry) => entry.kind === 'audioinput'));
+    }).catch(() => {});
+  }
+
+  useEffect(() => {
+    const media = navigator.mediaDevices;
+    if (!media) return;
+    refreshInputs();
+    media.addEventListener('devicechange', refreshInputs);
+    return () => media.removeEventListener('devicechange', refreshInputs);
+  }, []);
+
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -94,6 +117,8 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
   }, [patient]);
 
   const unlocked = mode === 'idle' && !busy;
+  const missingDevice = !!device && (devices.length === 0 || devices.some((entry) => !!entry.label)) &&
+    !devices.some((entry) => entry.deviceId === device);
   const unsavedReview = !example && !!selected?.review && JSON.stringify(review) !== JSON.stringify(selected.review);
   const warnOnExit = !!localAudio || mode === 'recording' || mode === 'paused' || unsavedReview;
   useEffect(() => {
@@ -160,17 +185,21 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
     void player.play().catch(() => setPlaybackError('Playback could not start. Try the play button again.'));
   }
 
-  async function getMic(onChunk: (chunk: ArrayBuffer) => void, onEnded: () => void) {
+  async function getMic(onChunk: (chunk: ArrayBuffer) => void, onEnded: () => void, monitor: (peak: number) => void = setLevel) {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone access requires the local Calmed URL.');
     try {
-      const mic = await openMicrophone(device, setLevel, onChunk, onEnded);
+      const mic = await openMicrophone(device, inputGain, monitor, onChunk, onEnded);
       if (!mounted.current) { mic.close(); throw new Error('The recording screen closed.'); }
       capture.current = mic;
-      setDevices((await navigator.mediaDevices.enumerateDevices()).filter((entry) => entry.kind === 'audioinput'));
+      setInputName(mic.label);
+      refreshInputs();
       return mic;
     } catch (problem) {
       if (problem instanceof DOMException && problem.name === 'NotAllowedError') {
         throw new Error('Microphone access was denied. Allow it in the browser and try again.');
+      }
+      if (problem instanceof DOMException && ['NotFoundError', 'OverconstrainedError', 'NotReadableError'].includes(problem.name)) {
+        throw new Error('The selected microphone is unavailable. Reconnect it or choose another microphone, then try again.');
       }
       throw problem;
     }
@@ -183,12 +212,13 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
       setMicrophonePreview(undefined);
       const sample: ArrayBuffer[] = [];
       let byteLength = 0;
+      let loudest = 0;
       const mic = await getMic((chunk) => { sample.push(chunk); byteLength += chunk.byteLength; }, () => {
         clearTimeout(microphoneCheckTimer.current);
         stopMic();
         setMode('idle');
         setError('Microphone disconnected. Select an input and try again.');
-      });
+      }, (peak) => { loudest = Math.max(loudest, peak); setLevel(peak); });
       mic.resume();
       setMode('checking');
       setNotice('Speak from both seats for eight seconds, then listen to the sample.');
@@ -201,7 +231,9 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
           if (!byteLength) throw new Error('The microphone did not capture audio. Select an input and try again.');
           microphonePreviewUrl.current = URL.createObjectURL(wav(sample, byteLength));
           setMicrophonePreview(microphonePreviewUrl.current);
-          setNotice('Listen to the sample. Both voices should be clear at a similar volume.');
+          setNotice(loudest >= 0.98 ? 'The sample clipped. Lower the input boost or Windows microphone level, then check again.' :
+            loudest < 0.06 ? 'The sample is very quiet. Move the microphone closer or try a small input boost.' :
+              'Listen to the sample. Both voices should be clear at a similar volume.');
         });
       }, 8000);
     });
@@ -447,7 +479,17 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
           <label className="grid gap-1 text-sm font-semibold">Microphone
             <select className={control} value={device} disabled={!unlocked} onChange={(event) => setDevice(event.target.value)}>
               <option value="">System default</option>
-              {devices.map((entry, i) => <option key={entry.deviceId || i} value={entry.deviceId}>{entry.label || `Input ${i + 1}`}</option>)}
+              {missingDevice && <option value={device}>Selected microphone disconnected</option>}
+              {devices.filter(({ deviceId }) => deviceId && !['default', 'communications'].includes(deviceId)).map((entry, i) =>
+                <option key={entry.deviceId} value={entry.deviceId}>{entry.label || `Input ${i + 1}`}</option>
+              )}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-medium">Input boost
+            <select className={control} value={inputGain} disabled={!unlocked} onChange={(event) => setInputGain(Number(event.target.value))}>
+              <option value={1}>Off</option>
+              <option value={2}>+6 dB</option>
+              <option value={4}>+12 dB</option>
             </select>
           </label>
           {mode === 'checking' ? <button className={control} onClick={() => {
@@ -487,7 +529,8 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
         </div>}
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-700">
           <Mic size={16} aria-hidden />
-          <label className="flex items-center gap-2">Input level <meter value={level} max={1} /></label>
+          <label className="flex items-center gap-2">Input level <meter value={Math.min(level, 1)} max={1} /></label>
+          {inputName && <span>{inputName}</span>}
           {level >= 0.97 && <span className="text-amber-800">Input clipping</span>}
           <span className="font-mono">{clock(duration)}</span>
           <span role="status">{mode === 'processing' ? 'Processing recording…' : mode === 'checking' ? 'Checking input' : mode === 'recording' ? 'Recording' : mode === 'paused' ? 'Paused' : busy ? 'Working…' : 'Ready'}</span>
@@ -526,7 +569,7 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
               const entry = byId.get(line.id);
               return <div className="space-y-2 py-3">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <button className={control} disabled={!playback.url} aria-label={`Play at ${clock(line.start)}`} onClick={() => playFrom(line.start)}>{clock(line.start)}–{clock(line.end)}</button>
+                  <button className={control} disabled={!playback.url} aria-label={`Play at ${passageTime(line.start)}`} onClick={() => playFrom(line.start)}>{passageTime(line.start)}–{passageTime(line.end)}</button>
                   <span className="font-medium text-slate-700">{entry?.speaker && entry.speaker !== 'Unconfirmed' ? entry.speaker : line.speaker > 0 ? `Speaker ${line.speaker}` : 'Unclear speaker'}</span>
                 </div>
                 <p className="whitespace-pre-wrap text-sm text-slate-900">{line.text}</p>

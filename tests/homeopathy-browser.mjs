@@ -43,7 +43,8 @@ try {
     ws.send(JSON.stringify({ method, params, id }));
   });
   const evaluate = async (expression) => {
-    const { result } = await rpc('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    const { result, error } = await rpc('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (error) throw new Error(error.message);
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
     return result.result.value;
   };
@@ -62,11 +63,42 @@ try {
     throw new Error(`Browser condition timed out: ${expression} ${JSON.stringify(page)}`);
   }
   const click = (label) => evaluate(`[...document.querySelectorAll('button')].find(b => b.innerText.trim() === ${JSON.stringify(label)})?.click()`);
+  const simulatedUsb = `(() => {
+    const media = navigator.mediaDevices;
+    if (!media) return;
+    const get = media.getUserMedia.bind(media);
+    const enumerate = media.enumerateDevices.bind(media);
+    window.usbPresent = false;
+    window.requestedInput = '';
+    media.enumerateDevices = async () => [
+      ...await enumerate(),
+      ...(window.usbPresent ? [{ kind: 'audioinput', deviceId: 'eval-usb', label: 'Simulated USB microphone' }] : []),
+    ];
+    media.getUserMedia = async (constraints) => {
+      window.requestedInput = constraints.audio.deviceId?.exact ?? '';
+      if (window.requestedInput !== 'eval-usb') return get(constraints);
+      if (!window.usbPresent) throw new DOMException('Device unplugged', 'NotFoundError');
+      const { deviceId, ...audio } = constraints.audio;
+      const stream = await get({ audio });
+      window.usbTrack = stream.getAudioTracks()[0];
+      Object.defineProperty(window.usbTrack, 'label', { value: 'Simulated USB microphone' });
+      return stream;
+    };
+    window.setUsbPresent = (present) => {
+      window.usbPresent = present;
+      if (!present && window.usbTrack?.readyState === 'live') {
+        window.usbTrack.stop();
+        window.usbTrack.dispatchEvent(new Event('ended'));
+      }
+      media.dispatchEvent(new Event('devicechange'));
+    };
+  })()`;
   await rpc('Page.navigate', { url: `${base}/login` });
   const card = `[...document.querySelectorAll('button')].find(b => b.innerText.includes('Jeevandeep Foundation'))`;
   await until(`Object.keys(${card} ?? {}).some(key => key.startsWith('__reactProps'))`);
   await evaluate(`${card}.click()`);
   await until(`location.pathname === '/doctor/homeopathy' && document.body.innerText.includes('Open prerecorded example')`);
+  await evaluate(simulatedUsb);
   const asset = await evaluate(`(async () => {
     const response = await fetch('/api/homeopathy?action=example', { cache: 'no-store' });
     const bytes = await response.arrayBuffer();
@@ -89,7 +121,38 @@ try {
   await click('Close example');
   await click('Check microphone');
   await until(`document.querySelector('audio[aria-label="Microphone check playback"]')?.duration >= 7.5`);
-  console.log('Chrome played the full example, sought past 46 seconds, and captured the microphone check preview.');
+  await evaluate('setUsbPresent(true)');
+  await until(`!!document.querySelector('option[value="eval-usb"]')`);
+  await evaluate(`(() => {
+    const select = document.querySelector('option[value="eval-usb"]').parentElement;
+    select.value = 'eval-usb'; select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await click('Check microphone');
+  await until(`window.requestedInput === 'eval-usb' && document.body.innerText.includes('Simulated USB microphone')`);
+  await until(`document.querySelector('audio[aria-label="Microphone check playback"]')?.duration >= 7.5`);
+  assert.equal(await evaluate('window.usbTrack.readyState'), 'ended');
+  if (process.env.HOMEOPATHY_BROWSER_RECORD === 'true') {
+    await click('Start recording');
+    await until(`document.body.innerText.includes('Sample doctor voice')`);
+    await click('Sample doctor voice');
+    await sleep(4100);
+    await click('Save doctor sample');
+    await click('Pause');
+    await until(`document.body.innerText.includes('Resume')`);
+    await click('Resume');
+    await sleep(4500);
+    await evaluate('setUsbPresent(false)');
+    await until(`document.body.innerText.includes('Microphone disconnected. Review the audio captured so far.')`, 180000);
+    await until(`document.querySelector('audio[aria-label="Consultation recording"]')?.duration >= 7.5`);
+    // Delete the fixture session without stopping on the browser confirm dialog.
+    await evaluate('window.confirm = () => true');
+    await click('Delete demo session');
+    await until(`document.body.innerText.includes('Demo session deleted.')`);
+  } else {
+    await evaluate('setUsbPresent(false)');
+  }
+  await until(`document.body.innerText.includes('Selected microphone disconnected')`);
+  console.log('Chrome passed playback, mic preview, and simulated USB selection, capture and disconnect.');
 } finally {
   ws?.close();
   browser.kill();

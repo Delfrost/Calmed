@@ -16,6 +16,7 @@ os.environ.setdefault("MKL_NUM_THREADS", "4")
 import uvicorn
 from whisperlivekit import parse_args
 from whisperlivekit.basic_server import create_app
+from whisperlivekit.timed_objects import Segment
 
 secret = os.environ.get("HOMEOPATHY_SPEECH_SECRET", "").encode()
 if len(secret) < 32:
@@ -25,6 +26,15 @@ origins = {b"http://localhost:3000", b"http://127.0.0.1:3000"}
 used = {}
 HINGLISH_MODEL = "MSpider3/whisper-hindi2hinglish-swift-ct2"
 HINGLISH_REVISION = "484362f23d657c07c2762ce1c52d7b4a7ab49d25"
+upstream_segment_dict = Segment.to_dict
+
+
+def diarized_segment_dict(segment):
+    data = upstream_segment_dict(segment)
+    # WhisperLiveKit 0.2.28 reports unassigned speech as speaker 1. Keep
+    # the acoustic uncertainty so it cannot inherit that speaker's role.
+    data["speaker"] = int(segment.speaker)
+    return data
 
 
 def authorized(scope):
@@ -86,6 +96,8 @@ if __name__ == "__main__":
     config.max_concurrent_sessions = 1
     if not config.pcm_input:
         raise SystemExit("Start the speech service with --pcm-input.")
+    if config.diarization:
+        Segment.to_dict = diarized_segment_dict
     profile = os.environ.get("HOMEOPATHY_ASR_PROFILE", "hinglish")
     if profile not in {"hinglish", "whisper"}:
         raise SystemExit("Set HOMEOPATHY_ASR_PROFILE to hinglish or whisper.")
@@ -107,10 +119,13 @@ if __name__ == "__main__":
     @asynccontextmanager
     async def lifespan(application):
         async with upstream_lifespan(application):
-            if config.backend == "faster-whisper" and profile == "whisper":
-                # The pinned LocalAgreement adapter forwards these options to
-                # faster-whisper. Detect language within the recording too.
-                application.state.transcription_engine.asr.transcribe_kargs["multilingual"] = True
+            if config.backend == "faster-whisper" and config.backend_policy == "localagreement":
+                options = application.state.transcription_engine.asr.transcribe_kargs
+                # Skip silence beside suspected hallucinations while retaining
+                # the original word timestamps for playback and role matching.
+                options["hallucination_silence_threshold"] = 1.0
+                if profile == "whisper":
+                    options["multilingual"] = True
             yield
 
     app.router.lifespan_context = lifespan

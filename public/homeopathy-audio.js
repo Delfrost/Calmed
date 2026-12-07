@@ -1,7 +1,9 @@
 /* global AudioWorkletProcessor, registerProcessor, sampleRate */
 class CalmedCapture extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
+    const gain = options?.processorOptions?.gain;
+    this.gain = gain === 2 || gain === 4 ? gain : 1;
     this.active = false;
     this.phase = 0;
     this.sum = 0;
@@ -29,7 +31,8 @@ class CalmedCapture extends AudioWorkletProcessor {
     const samples = inputs[0]?.[0];
     if (!samples) return true;
     let peak = 0;
-    for (const value of samples) {
+    for (const input of samples) {
+      const value = input * this.gain;
       peak = Math.max(peak, Math.abs(value));
       if (!this.active) continue;
       this.sum += value;

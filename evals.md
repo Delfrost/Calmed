@@ -1,0 +1,56 @@
+# Homeopathy microphone and speaker evaluation
+
+Use the disposable Homeopathy database and the bundled fictional dialogue. For local services, follow [Homeopathy setup](docs/HOMEOPATHY_DEMO.md). The tests do not connect to a clinic database or use a real consultation.
+
+## Automated run
+
+Run in PowerShell from the repository root. Wait for Calmed on port 3000 and the speech service on port 8000 before starting. Run the Chrome and speech checks in sequence because the speech service accepts one session at a time.
+
+```powershell
+npm test
+npm run typecheck
+node node_modules/eslint/bin/eslint.js 'src/app/(dashboard)/doctor/homeopathy/' public/homeopathy-audio.js tests/core.test.ts tests/homeopathy-browser.mjs tests/homeopathy-smoke.mjs
+$env:HOMEOPATHY_BROWSER_RECORD='true'
+node tests/homeopathy-browser.mjs
+Remove-Item Env:HOMEOPATHY_BROWSER_RECORD
+$env:HOMEOPATHY_SMOKE_SPEECH='true'
+$env:HOMEOPATHY_SMOKE_NOTES='true'
+node tests/homeopathy-smoke.mjs
+Remove-Item Env:HOMEOPATHY_SMOKE_SPEECH, Env:HOMEOPATHY_SMOKE_NOTES
+```
+
+| Check | Pass criteria |
+|---|---|
+| Microphone PCM, unit | For 16, 44.1 and 48 kHz inputs, record 2 seconds of audio across a 3-second pause. Get exactly 32,000 output samples. Check unboosted, +6 dB and +12 dB amplitudes, saturation without integer wraparound, over-range peak reporting, and flush completion. |
+| Speaker mapping, unit | Name tracks using the marked voice samples even when Patient speaks first or changes language. Preserve the role across a pause-free turn. Leave mixed samples, unassigned speech and two reference voices attributed to a single track unconfirmed. |
+| Microphone and playback, Chrome | Open the example, play it, seek beyond 46 seconds and reach the end. Capture at least 7.5 seconds from Chrome's file-backed microphone. Simulate connecting USB, request the exact device, verify capture and release, then unplug it during a consultation after pause/resume. Verify the partial recording is saved and playable, and that the selected device is marked disconnected. |
+| Speech and speaker inference, HTTP and WebSocket | Run the real local recognizer on the first 21 seconds of the bilingual fixture. Require English and Hindi words, two distinct acoustic tracks, and timestamps within the recording. Score the two possible speaker label assignments on 100 ms reference frames. At least 65% of the known speech must have a single assigned speaker, and at least 80% of those assignments must match the reference voice. This checks coverage and attribution separately and does not measure overall word accuracy. |
+| Record review, HTTP | Reject access from other roles and origins and reject invalid voice labels. Save and replay audio, apply a confirmed sample where supported, preserve unconfirmed labels, preserve source text through edits and notes, approve only the valid review, and delete the test record. |
+
+## Physical microphone and loudspeaker check
+
+Record the Windows device name, browser, input boost, fixture/script used, and outcome for each step. Use two consenting people reading fictional lines. A simulated USB device does not validate a real microphone, cable, driver, adapter, room or speaker.
+
+1. Plug in the external microphone with Calmed open. Select it by name. Run **Check microphone**, speak from both consultation seats, and play the eight-second preview. Verify the preview is audible on the intended Windows output, both voices are clear, background noise is tolerable, and no clipping warning appears. Leave boost off unless the input is quiet. Try +6 dB and check again before increasing to +12 dB.
+2. Start a recording and sample Patient first, then Doctor. Each reads the microphone check line for 3–15 seconds. Speak for at least one minute in English, Hindi, and mixed sentences. Have the same speaker switch languages, take two consecutive turns, then let the other person interject with no deliberate pause. Confirm the same voice keeps its role across those cases. Brief overlap may remain unconfirmed.
+3. Pause for five seconds and resume. Verify playback skips the pause and the timestamp buttons seek to the corresponding words. Check numbers, negations, names and symptoms against the written script before approving. Record errors and latency rather than treating synthetic speaker scores as accuracy on live speech.
+4. Unplug the USB input mid-sentence. Verify Calmed keeps the captured portion, indicates the selected input disconnected, and does not silently switch devices. Reconnect it, open a fresh session and confirm capture again. Check a playback excerpt on the intended speakers or headphones.
+
+## Ponytail audit
+
+- **Unknown speaker attribution:** WhisperLiveKit's pinned serializer folded unknown speech into Speaker 1. The demo now preserves that uncertainty and leaves the role unconfirmed.
+- **Microphone discovery and quality:** The selector updates on device changes. Exact selection fails visibly if unavailable. The existing worklet now supports bounded boost with clipping and quiet feedback, and the microphone check lets the user listen before a consultation.
+- **Capture lifecycle:** Failures during audio graph setup release input tracks. The browser test verifies a simulated unplug during recording and recovery of the captured WAV.
+- **Precision:** Passage buttons expose the model's fractional timestamps. Voice sample labels remain suggestions. Displaying hundredths of a second does not establish that the model aligned every word that closely.
+- **Scope:** Retained the current speech and speaker models and database schema. Physical driver compatibility, playback sound, room acoustics and live word accuracy require the hardware check above.
+
+## Results
+
+Run on 7 December 2026 against the local disposable database:
+
+- Unit suite passed all 21 tests. TypeScript, scoped ESLint and the production build passed.
+- Chrome passed the full playback and seek check, microphone preview, simulated USB device selection, pause/resume, and playable recovery after an unplug.
+- The real speech service passed the bilingual fixture check. It assigned a single speaker to **95.1%** of reference speech frames and attributed **97.4%** of those assigned frames to the correct voice. Both thresholds passed. These are speaker and coverage scores on one synthetic fixture.
+- A direct serialization check preserved an unassigned speaker ID and a timestamp of 1.23 seconds.
+- The HTTP suite passed access restrictions, audio range playback, voice sample validation and attribution, review, approval, and deletion. Ollama returned valid passage choices and preserved the edited wording.
+- Physical USB and loudspeaker verification remains open. The DirectShow probe did not enumerate an audio input in the test session, so no physical microphone or output quality was graded.

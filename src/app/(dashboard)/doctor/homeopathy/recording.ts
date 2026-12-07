@@ -57,7 +57,7 @@ export async function speechSocket(ticket: string, update: SpeechUpdate, interru
   };
 }
 
-export async function openMicrophone(deviceId: string, onLevel: (value: number) => void, onChunk: (chunk: ArrayBuffer) => void, onEnded: () => void) {
+export async function openMicrophone(deviceId: string, gain: number, onLevel: (value: number) => void, onChunk: (chunk: ArrayBuffer) => void, onEnded: () => void) {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
       channelCount: { ideal: 1 },
@@ -67,27 +67,33 @@ export async function openMicrophone(deviceId: string, onLevel: (value: number) 
       noiseSuppression: true,
     },
   });
-  let context: AudioContext;
-  try { context = new AudioContext({ sampleRate }); }
-  catch { context = new AudioContext(); }
+  let context: AudioContext | undefined;
   try {
-    await context.audioWorklet.addModule('/homeopathy-audio.js');
-    await context.resume();
-    const node = new AudioWorkletNode(context, 'calmed-capture');
-    const input = context.createMediaStreamSource(stream);
-    const highPass = context.createBiquadFilter();
+    try { context = new AudioContext({ sampleRate }); }
+    catch { context = new AudioContext(); }
+    const graph = context;
+    await graph.audioWorklet.addModule('/homeopathy-audio.js');
+    await graph.resume();
+    const node = new AudioWorkletNode(graph, 'calmed-capture', {
+      channelCount: 1, channelCountMode: 'explicit', processorOptions: { gain },
+    });
+    const input = graph.createMediaStreamSource(stream);
+    const highPass = graph.createBiquadFilter();
     highPass.type = 'highpass';
     highPass.frequency.value = 65;
     highPass.Q.value = Math.SQRT1_2;
-    input.connect(highPass).connect(node).connect(context.destination);
+    input.connect(highPass).connect(node).connect(graph.destination);
     const acknowledgements = new Map<string, () => void>();
     node.port.onmessage = ({ data }) => {
       if (typeof data === 'number') onLevel(data);
       else if (data instanceof ArrayBuffer) onChunk(data);
       else acknowledgements.get(data)?.();
     };
-    stream.getAudioTracks()[0].onended = onEnded;
+    const track = stream.getAudioTracks()[0];
+    track.onended = onEnded;
+    if (track.readyState === 'ended') throw new DOMException('Microphone disconnected during setup.', 'NotFoundError');
     return {
+      label: track.label,
       resume: () => node.port.postMessage('resume'),
       flush: (command: 'pause' | 'finish') => new Promise<void>((resolve) => {
         const done = () => { clearTimeout(timeout); acknowledgements.delete(command); resolve(); };
@@ -101,12 +107,12 @@ export async function openMicrophone(deviceId: string, onLevel: (value: number) 
         input.disconnect();
         highPass.disconnect();
         node.disconnect();
-        void context.close();
+        void graph.close();
       },
     };
   } catch (error) {
     stream.getTracks().forEach((track) => track.stop());
-    void context.close();
+    if (context) void context.close();
     throw error;
   }
 }
