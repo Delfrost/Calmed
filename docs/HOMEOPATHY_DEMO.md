@@ -16,7 +16,11 @@ npx --no-install tsx scripts/seed-homeopathy.ts
 node node_modules/next/dist/bin/next dev --turbopack --hostname 127.0.0.1
 ```
 
-The Homeopathy card signs in as the fictional doctor. To rehearse the front-desk handoff, sign in separately as `jeevandeep-reception@example.test` with password `calmed-homeopathy-demo`. Book and check in a fictional patient using the existing receptionist workflow. The doctor's queue links directly to that patient's case history. The doctor can also select a fixture from the Homeopathy screen.
+Open the Jeevandeep Foundation card at `/login` and choose **Doctor**, **Reception**, or **Pharmacy**. **Switch role** returns to the login page. All three roles use the same Homeopathy workspace.
+
+- **Reception** checks in one of the fictional patients. The doctor's patient picker marks the patient **Waiting**.
+- **Doctor** chooses a patient, records or opens their example, and reviews who spoke. **Medicine instructions** is optional. Enter pills per dose, times per day, days, the exact timing, and any general instructions. **Send to pharmacy** sends the doctor's entries for dispensing. **Finish visit** clears the waiting check-in.
+- **Pharmacy** sees the doctor's instructions and total pill quantity. **Mark dispensed** uses the existing stock logic. Pharmacy and Reception have no access to the consultation audio or case history.
 
 ## Install local models
 
@@ -40,11 +44,13 @@ Install [Ollama for Windows](https://github.com/ollama/ollama/blob/main/docs/win
 - **Kabir Das, follow-up.** Describe a previous symptom and explicitly say it is absent now. Repeat a worry with a different meaning or emphasis. The speaker and wording should stay attached to each passage.
 - **Maya Rao, difficult recording.** Leave a long silent pause, speak more quietly, interrupt once, and try one brief overlap. Check the audio before correcting uncertain attribution.
 
-Run the first scenario for five minutes live. After **Start recording**, sample the doctor and patient individually for three to fifteen seconds each. Calmed uses those samples to name Sortformer’s acoustic speaker tracks and leaves uncertain matches unconfirmed. The samples stay in the source recording and can be restored if excluded from the history. Review the labels, replay at least five timestamps, organize the case, restore an exclusion, and approve the reviewed history. The **Prerecorded example** is a 52-second Hindi/English dialogue with two synthetic voices and a reference transcript. Use **Play full recording** or any transcript timestamp.
+Run the first scenario for five minutes live. After **Start recording**, sample the doctor first and the patient second for three to fifteen seconds each. Have each person speak alone. Calmed applies automatic labels only if both samples identify different acoustic tracks. Use **Hear speaker** and the role selectors to correct two tracks, or **Edit this line** to correct a single passage. If Calmed merges both people into one track, use the individual lines or record again with both voices clearly audible. The samples stay in the source recording and can be restored if excluded from the history.
+
+Ira, Kabir and Maya each have a different **Prerecorded example**. Use **Play full recording** or any transcript timestamp. The written examples show Hindi in Devanagari. The live model writes Hindi phonetically in Roman letters.
 
 ## Verify on the presentation microphone
 
-- Use **Check microphone** with both speakers in place. After eight seconds, listen to the local preview. Select the intended input and adjust placement or Windows input level if the meter clips or either speaker is too quiet. The preview stays in the browser and is separate from the consultation.
+- Open **Microphone settings**, then **Check microphone** with both speakers in place. After eight seconds, listen to the local preview. Select the intended input and adjust placement or Windows input level if the meter clips or either speaker is too quiet. The preview stays in the browser and is separate from the consultation.
 - With an annotated reference, measure the interval from speech to visible text (target at most five seconds), the percentage of utterance boundaries within one second (target at least 95%), and normalized word accuracy including code switching (target at least 90%). Check negations, numbers and emotional statements manually.
 - Capture ten minutes and compare the displayed duration with the WAV duration (difference at most 250 ms). Repeat with a pause. Verify that the final utterance appears after **Finish** and that playback seeks to the correct passage.
 - Disconnect the microphone or stop the speech service partway through one test. Finish, repair the connection, and use **Retry transcription** on the saved audio. Repeat the whole rehearsal twice before presenting.

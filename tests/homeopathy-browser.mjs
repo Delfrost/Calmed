@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import { resolve } from 'node:path';
 
@@ -63,6 +63,13 @@ try {
     throw new Error(`Browser condition timed out: ${expression} ${JSON.stringify(page)}`);
   }
   const click = (label) => evaluate(`[...document.querySelectorAll('button')].find(b => b.innerText.trim() === ${JSON.stringify(label)})?.click()`);
+  async function pickPatient(id) {
+    await evaluate(`(() => {
+      const select = document.querySelector('option[value="jeevandeep-demo-patient-1"]').parentElement;
+      select.value = ${JSON.stringify(id)};
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+  }
   const simulatedUsb = `(() => {
     const media = navigator.mediaDevices;
     if (!media) return;
@@ -94,10 +101,19 @@ try {
     };
   })()`;
   await rpc('Page.navigate', { url: `${base}/login` });
-  const card = `[...document.querySelectorAll('button')].find(b => b.innerText.includes('Jeevandeep Foundation'))`;
+  const card = `document.querySelector('button[aria-label="Open Homeopathy as Doctor"]')`;
   await until(`Object.keys(${card} ?? {}).some(key => key.startsWith('__reactProps'))`);
   await evaluate(`${card}.click()`);
-  await until(`location.pathname === '/doctor/homeopathy' && document.body.innerText.includes('Open prerecorded example')`);
+  await until(`location.pathname === '/homeopathy' && document.body.innerText.includes('Open prerecorded example')`);
+  assert.equal(await evaluate(`!!document.querySelector('a[href*="/ipd"], a[href*="/ot"], a[href*="/billing"]')`), false);
+  await rpc('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await until('innerWidth === 390');
+  assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
+  if (process.env.HOMEOPATHY_SCREENSHOT === 'true') {
+    const { result } = await rpc('Page.captureScreenshot', { format: 'png' });
+    await writeFile(resolve('test-output', 'homeopathy-consultation.png'), Buffer.from(result.data, 'base64'));
+  }
+  await rpc('Emulation.clearDeviceMetricsOverride', {});
   await evaluate(simulatedUsb);
   const asset = await evaluate(`(async () => {
     const response = await fetch('/api/homeopathy?action=example', { cache: 'no-store' });
@@ -119,6 +135,14 @@ try {
   await until(`document.querySelector('audio').currentTime > 46`);
   await until(`document.querySelector('audio').ended`);
   await click('Close example');
+  for (const [id, title] of [[2, 'Kabir · Follow-up visit'], [3, 'Maya · Work and daily life']]) {
+    await pickPatient(`jeevandeep-demo-patient-${id}`);
+    await click('Open prerecorded example');
+    await until(`document.body.innerText.includes(${JSON.stringify(title)}) && document.querySelector('audio')?.duration > 20`);
+    await click('Close example');
+  }
+  await pickPatient('jeevandeep-demo-patient-1');
+  await evaluate(`[...document.querySelectorAll('summary')].find(s => s.innerText.trim() === 'Microphone settings').click()`);
   await click('Check microphone');
   await until(`document.querySelector('audio[aria-label="Microphone check playback"]')?.duration >= 7.5`);
   await evaluate('setUsbPresent(true)');
@@ -146,12 +170,20 @@ try {
     await until(`document.querySelector('audio[aria-label="Consultation recording"]')?.duration >= 7.5`);
     // Delete the fixture session without stopping on the browser confirm dialog.
     await evaluate('window.confirm = () => true');
+    await evaluate(`[...document.querySelectorAll('summary')].find(s => s.innerText.trim() === 'Previous sessions').click()`);
     await click('Delete demo session');
     await until(`document.body.innerText.includes('Demo session deleted.')`);
   } else {
     await evaluate('setUsbPresent(false)');
   }
   await until(`document.body.innerText.includes('Selected microphone disconnected')`);
+  for (const [role, heading] of [['Pharmacy', 'Pharmacy'], ['Reception', 'Patient check-in']]) {
+    await click('Switch role');
+    const roleButton = `document.querySelector('button[aria-label="Open Homeopathy as ${role}"]')`;
+    await until(`location.pathname === '/login' && Object.keys(${roleButton} ?? {}).some(key => key.startsWith('__reactProps'))`);
+    await evaluate(`${roleButton}.click()`);
+    await until(`location.pathname === '/homeopathy' && document.querySelector('h1')?.innerText === ${JSON.stringify(heading)}`);
+  }
   console.log('Chrome passed playback, mic preview, and simulated USB selection, capture and disconnect.');
 } finally {
   ws?.close();

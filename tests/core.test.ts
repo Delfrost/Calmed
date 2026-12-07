@@ -16,7 +16,8 @@ import { readLimitedBody, readLimitedBytes, parseObject } from '../src/lib/reque
 import { validateNewPassword } from '../src/lib/password';
 import { assertProductionSecret } from '../src/lib/auth-secret';
 import { generateMARSchedule } from '../src/lib/medication-schedule';
-import { applyDraft, defaultReview, quotedText, snapshot } from '../src/lib/homeopathy-transcript';
+import { applyDraft, defaultReview, labelSpeakerTrack, quotedText, snapshot } from '../src/lib/homeopathy-transcript';
+import { demoExampleFor } from '../src/lib/homeopathy-example';
 import { demoClinic, demoDoctor, isHomeopathyDoctor } from '../src/lib/homeopathy-demo';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -79,6 +80,24 @@ test('voice samples name distinct acoustic tracks independently of pauses and tu
   assert.deepEqual(review.slice(0, 2).map(({ section }) => section), [null, null]);
   assert.ok(review.slice(2).every(({ section }) => section !== null));
   assert.equal(defaultReview(lines.map((line) => ({ ...line, speaker: 7 })), [...samples])[2].speaker, 'Unconfirmed');
+  assert.ok(defaultReview(lines, [samples[0]]).every(({ speaker }) => speaker === 'Unconfirmed'));
+  assert.ok(defaultReview(lines, [samples[0], { role: 'Doctor', start: 30, end: 34 }]).every(({ speaker }) => speaker === 'Unconfirmed'));
+  const moved = labelSpeakerTrack(review, lines, 2, 'Patient');
+  assert.equal(moved[0].speaker, 'Unconfirmed');
+  assert.equal(moved[1].speaker, 'Patient');
+  assert.equal(moved[4].speaker, 'Unconfirmed');
+});
+
+test('each Homeopathy patient has a distinct example with matching WAV and text', () => {
+  const examples = [1, 2, 3].map((id) => demoExampleFor(`jeevandeep-demo-patient-${id}`)!);
+  assert.equal(new Set(examples.map(({ file }) => file)).size, 3);
+  assert.equal(new Set(examples.map(({ transcript }) => transcript.at(-1)?.text)).size, 3);
+  for (const { file, transcript } of examples) {
+    const wav = readFileSync(`fixtures/${file}`);
+    assert.equal(wav.readUInt32LE(4) + 8, wav.length);
+    assert.ok((transcript.at(-1)?.end ?? Infinity) <= (wav.length - 44) / 32000);
+  }
+  assert.equal(demoExampleFor('__proto__'), null);
 });
 
 test('microphone worklet preserves duration, applies input boost and reports clipping', () => {

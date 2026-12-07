@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { hash } from 'bcryptjs';
-import { demoClinic, demoDoctor, demoDoctorEmail, demoPassword, demoReceptionist, demoReceptionEmail, homeopathyEnabled } from '../src/lib/homeopathy-demo';
+import { demoClinic, demoDoctor, demoDoctorEmail, demoPassword, demoReceptionist, demoReceptionEmail, demoPharmacist, demoPharmacyEmail, homeopathyEnabled } from '../src/lib/homeopathy-demo';
 
 const prisma = new PrismaClient();
 
@@ -14,6 +14,7 @@ async function main() {
     for (const [id, email, firstName, lastName, role] of [
       [demoDoctor, demoDoctorEmail, 'Asha', 'Verma', 'DOCTOR'],
       [demoReceptionist, demoReceptionEmail, 'Neha', 'Rao', 'RECEPTIONIST'],
+      [demoPharmacist, demoPharmacyEmail, 'Ravi', 'Joshi', 'PHARMACIST'],
     ] as const) {
       await tx.user.upsert({ where: { id }, update: {}, create: { id, email, firstName, lastName, role, passwordHash, clinicId: demoClinic } });
     }
@@ -24,6 +25,13 @@ async function main() {
       const id = `jeevandeep-demo-patient-${index + 1}`;
       await tx.patient.upsert({ where: { id }, update: {}, create: {
         id, clinicId: demoClinic, firstName, lastName, phone: `000000000${index + 1}`, allergies: [], chronicConditions: [],
+      } });
+    }
+    for (const letter of ['A', 'B']) {
+      const id = `jeevandeep-demo-pills-${letter.toLowerCase()}`;
+      await tx.medicine.upsert({ where: { id }, update: {}, create: {
+        id, clinicId: demoClinic, name: `Demo pills ${letter}`, category: 'Fictional homeopathy stock', dosageForm: 'Pill',
+        batches: { create: { batchNumber: `DEMO-${letter}`, quantity: 500, costPrice: 0, sellingPrice: 0, expiryDate: new Date('2099-01-01') } },
       } });
     }
   });

@@ -5,6 +5,7 @@ import { canAccess } from '@/lib/access-policy';
 import { ApiError } from '@/lib/api-error';
 import { readLimitedBody, parseObject } from '@/lib/request-body';
 import { Prisma } from '@prisma/client';
+import { demoClinic } from '@/lib/homeopathy-demo';
 
 // Validate foreign keys at the boundary as well as each query's clinic filter.
 export async function assertClinicReference(kind: string, id: string, clinicId: string) {
@@ -47,6 +48,7 @@ export function withClinicAccess<T extends unknown[]>(resource: string, handler:
     try {
       const session = await auth();
       if (!session?.user) return NextResponse.json({ error: 'Sign in to continue.' }, { status: 401 });
+      if (session.user.clinicId === demoClinic) return NextResponse.json({ error: 'Use the Homeopathy clinic workspace.' }, { status: 403 });
       const current = await prisma.user.findFirst({
         where: { id: session.user.id, clinicId: session.user.clinicId, isActive: true },
         select: { role: true },

@@ -43,25 +43,40 @@ function overlap(a: { start: number; end: number }, b: { start: number; end: num
   return Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start));
 }
 
-export function defaultReview(segments: Segment[], samples: VoiceSample[] = []): ReviewLine[] {
-  const suggestions = samples.map((sample) => {
+export function matchVoiceSamples(segments: Segment[], samples: VoiceSample[]) {
+  if (samples.length !== 2 || samples[0].role === samples[1].role) return new Map<number, VoiceSample['role']>();
+  const matches = samples.map((sample) => {
     const coverage = new Map<number, number>();
     for (const line of segments) {
       if (line.speaker < 1) continue;
       coverage.set(line.speaker, (coverage.get(line.speaker) ?? 0) + overlap(sample, line));
     }
     const [[speaker, seconds] = [0, 0], [, competitor] = [0, 0]] = [...coverage].sort((a, b) => b[1] - a[1]);
-    return { role: sample.role, speaker: seconds >= 1 && seconds > 2 * competitor ? speaker : 0 };
+    return [seconds >= Math.max(1.2, (sample.end - sample.start) * 0.45) && seconds > 2 * competitor ? speaker : 0, sample.role] as const;
   });
+  // A single identified sample cannot tell us whether the two people were separated.
+  if (!matches[0][0] || !matches[1][0] || matches[0][0] === matches[1][0]) return new Map<number, VoiceSample['role']>();
+  return new Map(matches);
+}
+
+export function defaultReview(segments: Segment[], samples: VoiceSample[] = []): ReviewLine[] {
+  const labels = matchVoiceSamples(segments, samples);
   return segments.map((line) => {
-    // Sortformer's acoustic speaker tracks remain the source of speaker IDs.
-    // A sample names a track only when its speech is clearly dominated by one track.
-    const candidates = suggestions.filter(({ speaker }) => speaker > 0 && speaker === line.speaker);
     const sampleOnly = samples.some((sample) => overlap(sample, line) >= 0.85 * Math.max(line.end - line.start, 0.1));
     return {
-      id: line.id, speaker: candidates.length === 1 ? candidates[0].role : 'Unconfirmed',
+      id: line.id, speaker: labels.get(line.speaker) ?? 'Unconfirmed',
       correction: null, section: sampleOnly ? null : sections.length - 1,
     };
+  });
+}
+
+export function labelSpeakerTrack(review: ReviewLine[], segments: Segment[], track: number, role: SpeakerRole) {
+  const ids = new Set(segments.filter(({ speaker }) => speaker === track).map(({ id }) => id));
+  const otherTracks = new Set(segments.filter(({ speaker }) => speaker > 0 && speaker !== track).map(({ id }) => id));
+  return review.map((line): ReviewLine => {
+    if (ids.has(line.id)) return { ...line, speaker: role };
+    if (role !== 'Unconfirmed' && line.speaker === role && otherTracks.has(line.id)) return { ...line, speaker: 'Unconfirmed' };
+    return line;
   });
 }
 

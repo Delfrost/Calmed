@@ -2,18 +2,18 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Mic } from 'lucide-react';
-import { demoExample } from '@/lib/homeopathy-example';
-import { defaultReview, maxAudioBytes, quotedText, roles, sampleRate, sections, type ReviewLine, type SavedSession, type Segment, type VoiceSample } from '@/lib/homeopathy-transcript';
+import { demoExampleFor } from '@/lib/homeopathy-example';
+import { defaultReview, labelSpeakerTrack, maxAudioBytes, quotedText, roles, sampleRate, sections, type ReviewLine, type SavedSession, type Segment, type VoiceSample } from '@/lib/homeopathy-transcript';
 import { openMicrophone, replay, speechSocket, wav } from './recording';
 import { useCompleteRecording } from './playback';
+import { FinishVisit, MedicineInstructions, type DemoPatient, type Medicine, type Visit } from './ClinicDesk';
 
-type Patient = { id: string; firstName: string; lastName: string };
 type Mode = 'idle' | 'checking' | 'recording' | 'paused' | 'processing';
 type Capture = Awaited<ReturnType<typeof openMicrophone>>;
 type Speech = Awaited<ReturnType<typeof speechSocket>>;
 const panel = 'rounded-xl border border-slate-200 bg-white p-5 shadow-sm';
-const control = 'rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 disabled:opacity-50';
-const primary = 'rounded-md bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50';
+const control = 'min-h-11 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 disabled:opacity-50';
+const primary = 'min-h-11 rounded-md bg-teal-700 px-4 py-2.5 font-semibold text-white hover:bg-teal-800 disabled:opacity-50';
 const endpoint = '/api/homeopathy';
 
 function sessionUrl(id: string, action?: string) {
@@ -41,7 +41,9 @@ function passageTime(sec: number) {
   return `${clock(Math.floor(centiseconds / 100))}.${String(centiseconds % 100).padStart(2, '0')}`;
 }
 
-export default function CaseHistory({ patients, initialPatient }: { patients: Patient[]; initialPatient?: string }) {
+export default function CaseHistory({ patients, initialPatient, visits, medicines }: {
+  patients: DemoPatient[]; initialPatient?: string; visits: Visit[]; medicines: Medicine[];
+}) {
   const [patient, setPatient] = useState(initialPatient ?? patients[0]?.id ?? '');
   const [history, setHistory] = useState<SavedSession[]>([]);
   const [selected, setSelected] = useState<SavedSession | null>(null);
@@ -63,6 +65,7 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
   const [microphonePreview, setMicrophonePreview] = useState<string>();
   const [voiceSample, setVoiceSample] = useState<Omit<VoiceSample, 'end'> | null>(null);
   const [voiceSamples, setVoiceSamples] = useState<VoiceSample[]>([]);
+  const [skipVoiceSamples, setSkipVoiceSamples] = useState(false);
   const [playbackError, setPlaybackError] = useState('');
   const audio = useRef<HTMLAudioElement>(null);
   const capture = useRef<Capture | null>(null);
@@ -127,8 +130,9 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [warnOnExit]);
-  const lines = example ? demoExample.transcript : selected?.transcript ?? live;
-  const soundSource = example ? `${endpoint}?action=example` : localAudio ??
+  const demoExample = demoExampleFor(patient);
+  const lines = example ? demoExample?.transcript ?? [] : selected?.transcript ?? live;
+  const soundSource = example ? `${endpoint}?action=example&patient=${encodeURIComponent(patient)}` : localAudio ??
     (selected?.hasAudio ? sessionUrl(selected.id, 'audio') : undefined);
   const playback = useCompleteRecording(soundSource);
   const clearAudio = () => {
@@ -146,6 +150,7 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
     setExample(false);
     setVoiceSample(null);
     setVoiceSamples([]);
+    setSkipVoiceSamples(false);
     latestVoiceSamples.current = [];
     setPlaybackError('');
     clearAudio();
@@ -259,7 +264,7 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
     });
     select(saved, true);
     await refresh();
-    setNotice(transcript.length ? 'Recording saved. Confirm speakers and review the case history.' : 'Recording saved. No speech was recognized.');
+    setNotice(transcript.length ? 'Recording saved. Listen and confirm who spoke before approving.' : 'Recording saved. No speech was recognized.');
   }
 
   function markVoice(role: VoiceSample['role']) {
@@ -435,33 +440,35 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
   const labels = [...new Set(lines.map((line) => line.speaker))].filter((speaker) => speaker > 0);
   const reviewable = !!selected?.transcript?.length && !selected.approvedAt && !example && unlocked;
   const changingPatient = !unlocked || !!localAudio || unsavedReview;
+  const visit = visits.find(({ patientId }) => patientId === patient);
+  const needsVoiceReview = review.some((entry) => entry.section !== null && entry.speaker === 'Unconfirmed');
   const visibleReview = !example && !selected?.transcript && voiceSamples.length ? defaultReview(live, voiceSamples) : review;
   const byId = new Map(visibleReview.map((entry) => [entry.id, entry]));
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 pb-12">
+    <div className="space-y-4 pb-10">
       <div>
-        <p className="text-sm font-semibold text-teal-700">Jeevandeep Foundation · Demo</p>
-        <h1 className="text-2xl font-bold text-slate-900">Homeopathy case history</h1>
-        <p className="mt-1 text-sm text-slate-600">Use a fictional consultation with two consenting participants.</p>
+        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Consultation</h1>
+        <p className="mt-1 text-slate-700">Choose a patient, record the visit, then review who said what.</p>
       </div>
       <section className={panel} aria-label="Patient and consultation">
+        <h2 className="mb-3 text-lg font-bold">1. Choose a patient</h2>
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1 text-sm font-semibold">Demo patient
             <select className={control} value={patient} disabled={changingPatient} onChange={(event) => {
               setPatient(event.target.value); setHistory([]); select(null);
             }}>
               {!patients.length && <option value="">Run the demo seed to add patients</option>}
-              {patients.map((entry) => <option key={entry.id} value={entry.id}>{entry.firstName} {entry.lastName}</option>)}
+              {patients.map((entry) => <option key={entry.id} value={entry.id}>{entry.firstName} {entry.lastName}{visits.some(({ patientId }) => patientId === entry.id) ? ' · Waiting' : ''}</option>)}
             </select>
           </label>
-          <button className={control} disabled={changingPatient} onClick={() => {
+          {!example && demoExample && <button className={control} disabled={changingPatient} onClick={() => {
             select(null); setExample(true); setReview(demoExample.review); setError(''); setNotice('');
-          }}>Open prerecorded example</button>
-          {!example && selected && <button className={control} disabled={!unlocked} onClick={reset}>Delete demo session</button>}
+          }}>Open prerecorded example</button>}
+          {!example && selected?.transcript && <button className={control} disabled={changingPatient} onClick={() => select(null)}>New recording</button>}
           {example && <button className={control} onClick={() => select(null)}>Close example</button>}
         </div>
-        {history.length > 0 && (
+        {(history.length > 0 || selected) && (
           <details className="mt-4">
             <summary className="cursor-pointer font-medium">Previous sessions</summary>
             <ul className="mt-2 flex flex-wrap gap-2">
@@ -471,11 +478,31 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
                 })}>{new Date(entry.createdAt).toLocaleString()} · {entry.approvedAt ? 'Approved' : 'Draft'}</button>
               </li>)}
             </ul>
+            {!example && selected && <button className={control + ' mt-2'} disabled={!unlocked} onClick={reset}>Delete demo session</button>}
           </details>
         )}
       </section>
-      {!example ? <section className={panel} aria-label="Microphone controls">
-        <div className="flex flex-wrap items-end gap-3">
+      {!example && !selected?.transcript && <section className={panel} aria-label="Microphone controls">
+        <h2 className="mb-3 text-lg font-bold">2. Record the visit</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          {unlocked && !localAudio && !(selected?.hasAudio && !selected.transcript) &&
+            <button className={primary} disabled={changingPatient || !patient} onClick={start}><Mic size={17} className="mr-1 inline" aria-hidden /> Start recording</button>}
+          {mode === 'recording' && <button className={control} disabled={busy || !!voiceSample} onClick={() => void run(async () => {
+            await capture.current?.flush('pause'); setMode('paused');
+          })}>Pause</button>}
+          {mode === 'paused' && <button className={control} onClick={() => { capture.current?.resume(); setMode('recording'); }}>Resume</button>}
+          {(mode === 'recording' || mode === 'paused') && selected && (
+            <button className={primary} disabled={busy || !!voiceSample} onClick={() => void run(() => finish(selected.id))}>Finish</button>
+          )}
+          {unlocked && selected && (localAudio || selected.hasAudio && !selected.transcript) &&
+            <button className={primary} onClick={retry}>Retry transcription</button>}
+          <span role="status" className="text-sm font-medium text-slate-700">{mode === 'processing' ? 'Processing recording…' : mode === 'checking' ? 'Checking input' : mode === 'recording' ? 'Recording' : mode === 'paused' ? 'Paused' : busy ? 'Working…' : ''}</span>
+          {(mode === 'recording' || mode === 'paused') && <span className="font-mono text-sm">{clock(duration)}</span>}
+        </div>
+        <p className="mt-2 text-sm text-slate-600">Live Hindi appears in Roman letters, such as “aap kaise hain”.</p>
+        <details className="mt-3" open={mode === 'checking' || !!microphonePreview || undefined}>
+          <summary className="cursor-pointer py-2 text-sm font-semibold text-teal-800">Microphone settings</summary>
+          <div className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1 text-sm font-semibold">Microphone
             <select className={control} value={device} disabled={!unlocked} onChange={(event) => setDevice(event.target.value)}>
               <option value="">System default</option>
@@ -496,51 +523,44 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
             clearTimeout(microphoneCheckTimer.current); stopMic(); setMode('idle'); setNotice('Microphone check cancelled.');
           }}>Cancel check</button> :
             <button className={control} disabled={!unlocked} onClick={testMic}>Check microphone</button>}
-          <button className={primary} disabled={changingPatient || !patient || selected?.transcript === null && !!selected.hasAudio} onClick={start}>Start recording</button>
-          {mode === 'recording' && <button className={control} disabled={busy || !!voiceSample} onClick={() => void run(async () => {
-            await capture.current?.flush('pause'); setMode('paused');
-          })}>Pause</button>}
-          {mode === 'paused' && <button className={control} onClick={() => { capture.current?.resume(); setMode('recording'); }}>Resume</button>}
-          {(mode === 'recording' || mode === 'paused') && selected && (
-            <button className={primary} disabled={busy || !!voiceSample} onClick={() => void run(() => finish(selected.id))}>Finish</button>
-          )}
-          {unlocked && selected && (localAudio || selected.hasAudio && !selected.transcript) &&
-            <button className={primary} onClick={retry}>Retry transcription</button>}
-        </div>
-        {microphonePreview && <div className="mt-3">
-          <p className="text-sm font-semibold">Microphone check playback</p>
-          <audio className="mt-1 w-full" src={microphonePreview} controls aria-label="Microphone check playback" />
-        </div>}
-        {mode === 'recording' && voiceSamples.length < 2 && <div className="mt-3 space-y-2 rounded-lg bg-teal-50 p-3 text-sm text-teal-900">
-          <p>Before the consultation, optionally sample each voice so Calmed can suggest Doctor and Patient labels.</p>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-700">
+            <label className="flex items-center gap-2">Input level <meter value={Math.min(level, 1)} max={1} /></label>
+            {inputName && <span>{inputName}</span>}
+            {level >= 0.97 && <span className="text-amber-800">Input clipping</span>}
+          </div>
+          {microphonePreview && <div className="mt-3">
+            <p className="text-sm font-semibold">Microphone check playback</p>
+            <audio className="mt-1 w-full" src={microphonePreview} controls aria-label="Microphone check playback" />
+          </div>}
+        </details>
+        {mode === 'recording' && !skipVoiceSamples && voiceSamples.length < 2 && <div className="mt-3 space-y-2 rounded-lg bg-teal-50 p-3 text-teal-950">
+          <p className="font-semibold">{voiceSample ? `Only the ${voiceSample.role.toLowerCase()} should speak now` : voiceSamples.length ? 'Now sample the patient’s voice' : 'Help Calmed tell the two voices apart'}</p>
+          <p className="text-sm">For automatic labels, each person speaks alone for 3–15 seconds. You can also label voices after recording.</p>
           <div className="flex flex-wrap gap-2">
             {voiceSample ? <>
               <button className={control} onClick={() => markVoice(voiceSample.role)}>Save {voiceSample.role.toLowerCase()} sample</button>
               <button className={control} onClick={() => { setVoiceSample(null); setNotice('Voice sample cancelled.'); }}>Cancel sample</button>
             </> : <>
-              {!voiceSamples.some((sample) => sample.role === 'Doctor') && (
+              {voiceSamples.length === 0 ? (
                 <button className={control} onClick={() => markVoice('Doctor')}>Sample doctor voice</button>
-              )}
-              {!voiceSamples.some((sample) => sample.role === 'Patient') && (
+              ) : (
                 <button className={control} onClick={() => markVoice('Patient')}>Sample patient voice</button>
               )}
+              <button className={control} onClick={() => setSkipVoiceSamples(true)}>Skip voice samples</button>
             </>}
           </div>
         </div>}
-        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-700">
-          <Mic size={16} aria-hidden />
-          <label className="flex items-center gap-2">Input level <meter value={Math.min(level, 1)} max={1} /></label>
-          {inputName && <span>{inputName}</span>}
-          {level >= 0.97 && <span className="text-amber-800">Input clipping</span>}
-          <span className="font-mono">{clock(duration)}</span>
-          <span role="status">{mode === 'processing' ? 'Processing recording…' : mode === 'checking' ? 'Checking input' : mode === 'recording' ? 'Recording' : mode === 'paused' ? 'Paused' : busy ? 'Working…' : 'Ready'}</span>
-        </div>
-      </section> : <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">Prerecorded example · fictional Hindi and English dialogue with two synthetic voices</p>}
+      </section>}
+      {example && <div className="rounded-lg border border-teal-100 bg-teal-50 p-4">
+        <h2 className="font-semibold">{demoExample?.title}</h2>
+        <p className="mt-1 text-sm text-slate-700">Prerecorded example. The written sample uses देवनागरी for Hindi. Live recordings use Roman letters for Hindi.</p>
+      </div>}
       {notice && <p role="status" className="rounded-md bg-teal-50 p-3 text-sm text-teal-900">{notice}</p>}
       {error && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       {(soundSource || lines.length > 0 || provisional) && (
         <section className={panel} aria-label="Transcript">
-          <h2 className="text-lg font-bold">Transcript</h2>
+          <h2 className="text-lg font-bold">{example ? 'Example transcript' : selected?.transcript ? '3. Review the transcript' : 'Live transcript'}</h2>
           {playback.url && <>
             <button className={control + ' mt-2'} onClick={() => playFrom(0)}>Play full recording</button>
             <audio className="my-3 w-full" key={playback.url} ref={audio} src={playback.url} controls preload="auto" aria-label="Consultation recording"
@@ -548,21 +568,32 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
           </>}
           {soundSource && !playback.url && !playback.error && <p role="status" className="my-3 text-sm">Loading full recording…</p>}
           {(playback.error || playbackError) && <p role="alert" className="my-3 text-sm text-red-800">{playback.error || playbackError}</p>}
-          {reviewable && labels.length > 0 && <div className="my-3 flex flex-wrap gap-3">
+          {reviewable && <div className="my-3 rounded-lg bg-teal-50 p-3">
+            <h3 className="font-semibold">Confirm who spoke</h3>
+            <p className="my-1 text-sm text-slate-700">{labels.length < 2
+              ? 'Calmed could not separate two voices here. Edit individual lines if both people spoke.'
+              : needsVoiceReview ? 'Voice samples did not provide a confident match for every passage. Listen and choose the roles.'
+                : 'Listen to each voice and check the suggested roles.'}</p>
+            <div className="flex flex-wrap gap-3">
             {labels.map((speaker) => {
               const values = lines.filter((line) => line.speaker === speaker).map((line) => byId.get(line.id)?.speaker);
               const value = values.every((entry) => entry === values[0]) ? values[0] : '';
-              return <label className="flex items-center gap-2 text-sm" key={speaker}>Speaker {speaker}
-                <select className={control} value={value} onChange={(event) => {
-                  const assigned = event.target.value as ReviewLine['speaker'];
-                  const ids = new Set(lines.filter((line) => line.speaker === speaker).map((line) => line.id));
-                  setReview((current) => current.map((entry) => ids.has(entry.id) ? { ...entry, speaker: assigned } : entry));
-                }}>
-                  <option disabled value="">Mixed</option>
-                  {roles.map((role) => <option key={role}>{role}</option>)}
-                </select>
-              </label>;
+              const sample = lines.find((line) => line.speaker === speaker && line.end - line.start >= 1) ?? lines.find((line) => line.speaker === speaker);
+              return <div key={speaker} className="flex flex-wrap items-end gap-2">
+                <button className={control} value={sample?.start ?? 0} disabled={!playback.url}
+                  onClick={(event) => playFrom(Number(event.currentTarget.value))}>Hear speaker {speaker}</button>
+                {labels.length > 1 && <label className="grid gap-1 text-sm">Speaker {speaker}
+                  <select className={control} value={value} onChange={(event) => {
+                    const role = event.target.value as ReviewLine['speaker'];
+                    setReview((current) => labelSpeakerTrack(current, lines, speaker, role));
+                  }}>
+                    <option disabled value="">Mixed</option>
+                    {roles.map((role) => <option key={role}>{role}</option>)}
+                  </select>
+                </label>}
+              </div>;
             })}
+            </div>
           </div>}
           <ol className="max-h-[40rem] divide-y divide-slate-200 overflow-auto">
             {renderPassages(lines, (line) => {
@@ -575,7 +606,7 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
                 <p className="whitespace-pre-wrap text-sm text-slate-900">{line.text}</p>
                 {entry?.correction && !reviewable && <p className="text-sm text-teal-900">Reviewed wording · {entry.correction}</p>}
                 {entry && reviewable && <details open={entry.section === null || !!entry.correction || undefined}>
-                  <summary className="cursor-pointer text-sm font-semibold text-teal-800">{entry.section === null ? 'Excluded · review or restore' : 'Review this passage'}</summary>
+                  <summary className="cursor-pointer py-1 text-sm font-semibold text-teal-800">{entry.section === null ? 'Excluded · review or restore' : 'Edit this line'}</summary>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <label className="grid gap-1 text-xs">Speaker
                       <select className={control} value={entry.speaker} onChange={(event) => changeLine(line.id, { speaker: event.target.value as ReviewLine['speaker'] })}>
@@ -605,8 +636,9 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
         {selected?.transcript && !selected.approvedAt && !example && <div className="my-3 flex flex-wrap gap-2">
           <button className={control} disabled={!reviewable} onClick={draft}>Organize with AI</button>
           <button className={control} disabled={!reviewable} onClick={() => save(false)}>Save review</button>
-          <button className={primary} disabled={!reviewable} onClick={() => save(true)}>Approve case history</button>
+          <button className={primary} disabled={!reviewable || needsVoiceReview} onClick={() => save(true)}>Approve case history</button>
         </div>}
+        {reviewable && needsVoiceReview && <p className="mt-2 text-sm text-slate-700">Confirm the speaker on each included line before approving.</p>}
         {sections.map((section, i) => {
           const kept = lines.filter((line) => byId.get(line.id)?.section === i);
           return kept.length > 0 && <div className="mt-4" key={section}>
@@ -626,6 +658,11 @@ export default function CaseHistory({ patients, initialPatient }: { patients: Pa
           )}</ol>
         </details>}
       </section>}
+      {!example && unlocked && patient && !localAudio && <details className={panel}>
+        <summary className="cursor-pointer py-1 text-lg font-bold">Medicine instructions <span className="text-sm font-normal text-slate-600">optional</span></summary>
+        <MedicineInstructions key={patient} patientId={patient} medicines={medicines} />
+      </details>}
+      {!example && unlocked && !localAudio && visit && <FinishVisit visit={visit} />}
     </div>
   );
 }

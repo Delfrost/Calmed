@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client';
 import { auth } from '@/lib/auth';
 import { ApiError } from '@/lib/api-error';
 import { isHomeopathyDoctor } from '@/lib/homeopathy-demo';
+import { demoExampleFor } from '@/lib/homeopathy-example';
 import { applyDraft, defaultReview, maxAudioBytes, maxSeconds, quotedText, roles, sections, type ReviewLine, type Segment, type VoiceSample } from '@/lib/homeopathy-transcript';
 import { prisma } from '@/lib/prisma';
 import { consumeLimit } from '@/lib/rate-limit';
@@ -36,7 +37,9 @@ async function handle(req: Request) {
   const action = url.searchParams.get('action');
   const patientId = url.searchParams.get('patient');
   if (req.method === 'GET' && action === 'example') {
-    const wav = await readFile(join(process.cwd(), 'fixtures/homeopathy-rehearsal.wav'));
+    const example = demoExampleFor(patientId ?? 'jeevandeep-demo-patient-1');
+    if (!example) throw new ApiError(404, 'No example for this patient.');
+    const wav = await readFile(join(process.cwd(), 'fixtures', example.file));
     return new Response(new Uint8Array(wav), {
       headers: { 'Content-Type': 'audio/wav', 'Content-Length': String(wav.length), 'Cache-Control': 'no-store' },
     });

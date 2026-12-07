@@ -20,7 +20,13 @@ import {
   Mic,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { demoDoctorEmail, demoPassword as homeopathyPassword } from '@/lib/homeopathy-demo';
+import { demoClinic, demoDoctorEmail, demoPharmacyEmail, demoReceptionEmail, demoPassword as homeopathyPassword } from '@/lib/homeopathy-demo';
+
+const homeopathyRoles = [
+  { role: 'Doctor', email: demoDoctorEmail, caption: 'Record a consultation' },
+  { role: 'Reception', email: demoReceptionEmail, caption: 'Check in a patient' },
+  { role: 'Pharmacy', email: demoPharmacyEmail, caption: 'Review prescriptions' },
+];
 
 export default function Login({ homeopathy }: { homeopathy: boolean }) {
   const router = useRouter();
@@ -30,13 +36,16 @@ export default function Login({ homeopathy }: { homeopathy: boolean }) {
   const [loadingRole, setLoadingRole] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSandboxLogin = async (role: string, targetPath: string) => {
+  const handleSandboxLogin = async (role: string, targetPath: string, homeopathyEmail?: string) => {
     setLoadingRole(role);
     setError(null);
     let demoEmail = '';
     let demoPassword = '';
 
-    if (role === 'Doctor') {
+    if (homeopathyEmail) {
+      demoEmail = homeopathyEmail;
+      demoPassword = homeopathyPassword;
+    } else if (role === 'Doctor') {
       demoEmail = 'doctor@medflow.in';
       demoPassword = 'doctor123';
     } else if (role === 'Receptionist') {
@@ -51,9 +60,6 @@ export default function Login({ homeopathy }: { homeopathy: boolean }) {
     } else if (role === 'Nurse') {
       demoEmail = 'nurse@medflow.in';
       demoPassword = 'nurse123';
-    } else if (role === 'Homeopathy') {
-      demoEmail = demoDoctorEmail;
-      demoPassword = homeopathyPassword;
     }
 
     try {
@@ -94,7 +100,7 @@ export default function Login({ homeopathy }: { homeopathy: boolean }) {
       } else {
         const session = await getSession();
         const role = session?.user?.role?.toLowerCase() || 'doctor';
-        router.push(`/${role}`);
+        router.push(session?.user.clinicId === demoClinic ? '/homeopathy' : `/${role}`);
       }
     } catch (err) {
       console.error(err);
@@ -155,16 +161,6 @@ export default function Login({ homeopathy }: { homeopathy: boolean }) {
       path: '/nurse',
     },
   ];
-  if (homeopathy) sandboxUsers.push({
-    roleName: 'Homeopathy',
-    userName: 'Jeevandeep Foundation',
-    specialty: 'Case history demo',
-    icon: Mic,
-    bg: 'from-teal-500 to-emerald-500',
-    text: 'text-teal-600',
-    border: 'hover:border-teal-200',
-    path: '/doctor/homeopathy',
-  });
 
   return (
     <div className="min-h-screen bg-slate-50/50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden font-sans selection:bg-blue-100 selection:text-blue-800">
@@ -289,14 +285,14 @@ export default function Login({ homeopathy }: { homeopathy: boolean }) {
         </motion.div>
 
         {/* Demo helpers are never exposed in production builds. */}
-        {process.env.NODE_ENV !== 'production' && <motion.div
+        {(homeopathy || process.env.NODE_ENV !== 'production') && <motion.div
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.4, delay: 0.1 }}
           className="lg:col-span-7 bg-white/80 border border-slate-200/80 rounded-2xl p-6 sm:p-8 shadow-soft flex flex-col justify-between glass"
         >
           <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            {process.env.NODE_ENV !== 'production' && <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-slate-800 font-display flex items-center gap-1.5">
                   <Sparkles className="h-4.5 w-4.5 text-amber-500 animate-pulse" />
@@ -306,10 +302,24 @@ export default function Login({ homeopathy }: { homeopathy: boolean }) {
                   Hot-swap credentials and bypass typing to explore the sandbox modules instantly.
                 </p>
               </div>
-            </div>
+            </div>}
 
+            {homeopathy && <section aria-label="Homeopathy demo" className="rounded-xl border border-teal-200 bg-teal-50 p-4">
+              <h4 className="flex items-center gap-2 font-semibold text-teal-950"><Mic size={18} aria-hidden /> Jeevandeep Foundation</h4>
+              <p className="mb-3 mt-1 text-sm text-teal-900">Homeopathy demo · Choose your role</p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {homeopathyRoles.map(({ role, email, caption }) => (
+                  <button key={role} type="button" aria-label={`Open Homeopathy as ${role}`} disabled={loadingRole !== null}
+                    onClick={() => handleSandboxLogin(`Homeopathy ${role}`, '/homeopathy', email)}
+                    className="min-h-12 rounded-lg border border-teal-200 bg-white px-3 py-2 text-left text-teal-950 hover:border-teal-600 disabled:opacity-50">
+                    <span className="block font-semibold">{role}</span>
+                    <span className="block text-xs text-teal-800">{loadingRole === `Homeopathy ${role}` ? 'Signing in…' : caption}</span>
+                  </button>
+                ))}
+              </div>
+            </section>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {sandboxUsers.map((user) => {
+              {process.env.NODE_ENV !== 'production' && sandboxUsers.map((user) => {
                 const Icon = user.icon;
                 const isThisLoading = loadingRole === user.roleName;
 
@@ -359,7 +369,7 @@ export default function Login({ homeopathy }: { homeopathy: boolean }) {
           </div>
 
           <p className="mt-8 text-center text-xs text-slate-400">
-            Synthetic demo accounts are available only in development. Never use them with real patient data.
+            Demo accounts use fictional records.
           </p>
         </motion.div>}
       </div>

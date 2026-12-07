@@ -61,6 +61,8 @@ async function verifySpeech(ticket, pcm, reference) {
   assert.ok(coverage >= 0.65, 'Too much reference speech was left without a speaker.');
   assert.ok(precision >= 0.8, 'Too much assigned speech went to the wrong speaker.');
   assert.ok(spoken.every((line) => line.start >= 0 && line.end >= line.start && line.end <= 21.5), 'Timestamp falls outside the source recording.');
+  return updates.filter((line) => line.text?.trim() && line.speaker !== -2)
+    .map((line, index) => ({ id: index + 1, speaker: line.speaker, start: seconds(line.start), end: seconds(line.end), text: line.text }));
 }
 
 async function request(path, { role = 'public', method = 'GET', body, status = 200, headers = {} } = {}) {
@@ -103,8 +105,21 @@ assert.match(loginPage, /Jeevandeep Foundation/);
 await request(api, { status: 404 });
 await login('doctor', 'homeopathy@example.test');
 await login('receptionist', 'jeevandeep-reception@example.test');
+await login('pharmacist', 'jeevandeep-pharmacy@example.test');
 await request(api, { role: 'receptionist', status: 404 });
-await request('/doctor/homeopathy', { role: 'doctor' });
+await request(api, { role: 'pharmacist', status: 404 });
+await request('/homeopathy', { role: 'doctor' });
+await request('/homeopathy', { role: 'pharmacist' });
+await request('/homeopathy', { role: 'receptionist' });
+const legacy = await request('/doctor/ipd/ot', { role: 'doctor', status: 307 });
+assert.match(legacy.headers.get('location'), /\/homeopathy$/);
+await request('/api/ipd/surgery', { role: 'doctor', status: 403 });
+const examples = await Promise.all([1, 2, 3].map(async (number) => {
+  const response = await request(`${api}?action=example&patient=jeevandeep-demo-patient-${number}`, { role: 'doctor' });
+  return Buffer.from(await response.arrayBuffer());
+}));
+assert.ok(examples.every((clip, index) => examples.every((other, otherIndex) => index === otherIndex || !clip.equals(other))));
+await request(`${api}?action=example&patient=foreign-patient`, { role: 'doctor', status: 404 });
 await request(`${api}?patient=${patient}`, { role: 'doctor', method: 'POST', status: 403, headers: { Origin: 'http://example.test' } });
 await request(`${api}?patient=foreign-patient`, { role: 'doctor', method: 'POST', status: 404 });
 const created = await (await request(`${api}?patient=${patient}`, { role: 'doctor', method: 'POST', status: 201 })).json();
@@ -116,7 +131,29 @@ try {
   const transcript = records.map(({ id, speaker, start, end, text }) => ({ id, speaker, start, end, text }));
   if (process.env.HOMEOPATHY_SMOKE_SPEECH === 'true') {
     const { ticket } = await (await request(`${session}&action=ticket`, { role: 'doctor', method: 'POST' })).json();
-    await verifySpeech(ticket, fixture.subarray(44, 44 + 32000 * 21), records);
+    const recognized = await verifySpeech(ticket, fixture.subarray(44, 44 + 32000 * 21), records);
+    const probe = await (await request(`${api}?patient=${patient}`, { role: 'doctor', method: 'POST', status: 201 })).json();
+    const probeUrl = `${api}?id=${probe.id}`;
+    try {
+      await request(`${probeUrl}&action=audio`, { role: 'doctor', method: 'PUT', body: fixture });
+      const samples = [{ role: 'Doctor', start: 0, end: 4 }, { role: 'Patient', start: 12, end: 17 }];
+      const saved = await (await request(`${probeUrl}&action=transcript`, { role: 'doctor', method: 'POST', body: {
+        transcript: recognized, voiceSamples: samples,
+      } })).json();
+      const labels = saved.review.map((line, i) => ({
+        role: line.speaker, track: recognized[i].speaker, start: recognized[i].start, end: recognized[i].end,
+      }));
+      for (const sample of samples) {
+        const overlapsSample = (line) => Math.min(line.end, sample.end) - Math.max(line.start, sample.start) >= 1.2;
+        assert.ok(labels.some((line) => line.role === sample.role && overlapsSample(line)),
+          `No matching ${sample.role} track in its voice sample. ${JSON.stringify(labels)}`);
+        assert.ok(!labels.some((line) => line.role !== 'Unconfirmed' && line.role !== sample.role && overlapsSample(line)),
+          `A voice sample was assigned to the other person. ${JSON.stringify(labels)}`);
+      }
+      console.log('Distinct voice samples mapped the acoustic tracks to Doctor and Patient.');
+    } finally {
+      await request(probeUrl, { role: 'doctor', method: 'DELETE' });
+    }
   }
   await request(audio, { role: 'receptionist', status: 404 });
   await request(audio, { role: 'doctor', method: 'PUT', body: new Uint8Array([1, 2]), status: 400 });
@@ -129,7 +166,7 @@ try {
   const saved = await (await request(`${session}&action=transcript`, {
     role: 'doctor', method: 'POST', body: { transcript, voiceSamples: [{ role: 'Doctor', start: 0, end: 4 }] },
   })).json();
-  assert.equal(saved.review[0].speaker, 'Doctor');
+  assert.equal(saved.review[0].speaker, 'Unconfirmed');
   assert.equal(saved.review[0].section, null);
   assert.equal(saved.review[2].speaker, 'Unconfirmed');
   await request(session, { role: 'doctor', method: 'PATCH', status: 400, body: { review: saved.review, approve: true, revision: saved.revision } });
@@ -151,3 +188,25 @@ try {
 }
 await request(audio, { role: 'doctor', status: 404 });
 console.log('Homeopathy login, access, replay, transcript, approval and reset passed.');
+
+const clinic = `${api}/clinic`;
+const checkIn = { action: 'check-in', patientId: patient };
+await request(clinic, { role: 'pharmacist', method: 'POST', body: checkIn, status: 403 });
+const { id: visitId } = await (await request(clinic, { role: 'receptionist', method: 'POST', body: checkIn })).json();
+await request(clinic, { role: 'receptionist', method: 'POST', body: checkIn, status: 409 });
+const handoff = {
+  action: 'prescribe', patientId: patient, notes: 'Fictional evaluation instructions.',
+  items: [{ medicineId: 'jeevandeep-demo-pills-a', dose: 2, times: 2, days: 3, timing: 'At 9 AM and 6 PM' }],
+};
+await request(clinic, { role: 'receptionist', method: 'POST', body: handoff, status: 403 });
+const { id: rxId } = await (await request(clinic, { role: 'doctor', method: 'POST', body: handoff })).json();
+const pharmacy = await (await request('/homeopathy', { role: 'pharmacist' })).text();
+assert.match(pharmacy, /2 pills.+2 times a day/);
+assert.match(pharmacy, /At 9 AM and 6 PM/);
+assert.match(pharmacy, /12<!-- --> pills|12 pills/);
+assert.match(pharmacy, /Fictional evaluation instructions/);
+await request(clinic, { role: 'doctor', method: 'POST', body: { action: 'dispense', id: rxId }, status: 403 });
+await request(clinic, { role: 'pharmacist', method: 'POST', body: { action: 'dispense', id: rxId } });
+await request(clinic, { role: 'pharmacist', method: 'POST', body: { action: 'dispense', id: rxId }, status: 409 });
+await request(clinic, { role: 'doctor', method: 'POST', body: { action: 'finish-visit', id: visitId } });
+console.log('Homeopathy checked in a patient, sent the doctor’s instructions, dispensed once and completed the visit.');

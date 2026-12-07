@@ -1,0 +1,50 @@
+[
+  {
+    "id": 1,
+    "speaker": 1,
+    "section": 0,
+    "start": 0.0,
+    "end": 4.248,
+    "text": "माया, आज आप किस बारे में बात करना चाहेंगी?"
+  },
+  {
+    "id": 2,
+    "speaker": 2,
+    "section": 0,
+    "start": 4.498,
+    "end": 12.106,
+    "text": "I get tense before meetings. पेट में हल्की बेचैनी होती है, लेकिन दर्द नहीं होता।"
+  },
+  {
+    "id": 3,
+    "speaker": 1,
+    "section": 2,
+    "start": 12.356,
+    "end": 16.1,
+    "text": "What do you notice when the meeting is over?"
+  },
+  {
+    "id": 4,
+    "speaker": 2,
+    "section": 2,
+    "start": 16.16,
+    "end": 23.192,
+    "text": "सब शांत होते ही मुझे राहत मिलती है। Then I can focus on my work again."
+  },
+  {
+    "id": 5,
+    "speaker": 1,
+    "section": 1,
+    "start": 23.442,
+    "end": 27.594,
+    "text": "घर पहुँचने पर क्या करना अच्छा लगता है?"
+  },
+  {
+    "id": 6,
+    "speaker": 2,
+    "section": 1,
+    "start": 27.844,
+    "end": 36.196,
+    "text": "मैं बहन को फ़ोन करती हूँ और थोड़ी देर बगीचे में बैठती हूँ। It helps me unwind."
+  }
+]
