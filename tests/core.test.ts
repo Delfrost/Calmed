@@ -16,7 +16,7 @@ import { readLimitedBody, readLimitedBytes, parseObject } from '../src/lib/reque
 import { validateNewPassword } from '../src/lib/password';
 import { assertProductionSecret } from '../src/lib/auth-secret';
 import { generateMARSchedule } from '../src/lib/medication-schedule';
-import { applyDraft, defaultReview, labelSpeakerTrack, quotedText, snapshot } from '../src/lib/homeopathy-transcript';
+import { applyDraft, consultationOnly, defaultReview, labelSpeakerTrack, quotedText, snapshot } from '../src/lib/homeopathy-transcript';
 import { demoExampleFor } from '../src/lib/homeopathy-example';
 import { demoClinic, demoDoctor, isHomeopathyDoctor } from '../src/lib/homeopathy-demo';
 import { readFileSync } from 'node:fs';
@@ -98,6 +98,21 @@ test('each Homeopathy patient has a distinct example with matching WAV and text'
     assert.ok((transcript.at(-1)?.end ?? Infinity) <= (wav.length - 44) / 32000);
   }
   assert.equal(demoExampleFor('__proto__'), null);
+});
+
+test('voice setup retains speaker identities while removing setup words from the consultation', () => {
+  const lines = [
+    { id: 1, start: 0, end: 4, speaker: 7, text: 'Doctor voice sample' },
+    { id: 2, start: 4, end: 8, speaker: 2, text: 'Patient voice sample' },
+    { id: 3, start: 8, end: 9, speaker: 2, text: 'setup trailing words' },
+    { id: 4, start: 10, end: 13, speaker: 7, text: 'How are you feeling?' },
+    { id: 5, start: 13, end: 17, speaker: 2, text: 'I feel tired today.' },
+  ];
+  const result = consultationOnly(lines, [{ role: 'Doctor', start: 0, end: 4 }, { role: 'Patient', start: 4, end: 8 }], 10);
+  assert.deepEqual(result.transcript.map(({ text }) => text), ['How are you feeling?', 'I feel tired today.']);
+  assert.deepEqual(result.transcript.map(({ start }) => start), [0, 3]);
+  assert.deepEqual(result.review.map(({ speaker }) => speaker), ['Doctor', 'Patient']);
+  assert.deepEqual(result.transcript.map(({ id }) => id), [1, 2]);
 });
 
 test('microphone worklet preserves duration, applies input boost and reports clipping', () => {

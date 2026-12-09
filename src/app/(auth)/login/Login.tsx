@@ -292,7 +292,7 @@ export default function Login({ homeopathy }: { homeopathy: boolean }) {
           className="lg:col-span-7 bg-white/80 border border-slate-200/80 rounded-2xl p-6 sm:p-8 shadow-soft flex flex-col justify-between glass"
         >
           <div className="space-y-6">
-            {process.env.NODE_ENV !== 'production' && <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-slate-800 font-display flex items-center gap-1.5">
                   <Sparkles className="h-4.5 w-4.5 text-amber-500 animate-pulse" />
@@ -302,7 +302,7 @@ export default function Login({ homeopathy }: { homeopathy: boolean }) {
                   Hot-swap credentials and bypass typing to explore the sandbox modules instantly.
                 </p>
               </div>
-            </div>}
+            </div>
 
             {homeopathy && <section aria-label="Homeopathy demo" className="rounded-xl border border-teal-200 bg-teal-50 p-4">
               <h4 className="flex items-center gap-2 font-semibold text-teal-950"><Mic size={18} aria-hidden /> Jeevandeep Foundation</h4>
@@ -319,7 +319,7 @@ export default function Login({ homeopathy }: { homeopathy: boolean }) {
               </div>
             </section>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {process.env.NODE_ENV !== 'production' && sandboxUsers.map((user) => {
+              {sandboxUsers.map((user) => {
                 const Icon = user.icon;
                 const isThisLoading = loadingRole === user.roleName;
 

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Mic } from 'lucide-react';
 import { demoExampleFor } from '@/lib/homeopathy-example';
-import { defaultReview, labelSpeakerTrack, maxAudioBytes, quotedText, roles, sampleRate, sections, type ReviewLine, type SavedSession, type Segment, type VoiceSample } from '@/lib/homeopathy-transcript';
+import { consultationOnly, labelSpeakerTrack, maxAudioBytes, quotedText, roles, sampleRate, sections, type ReviewLine, type SavedSession, type Segment, type VoiceSample } from '@/lib/homeopathy-transcript';
 import { openMicrophone, replay, speechSocket, wav } from './recording';
 import { useCompleteRecording } from './playback';
 import { FinishVisit, MedicineInstructions, type DemoPatient, type Medicine, type Visit } from './ClinicDesk';
@@ -66,6 +66,10 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
   const [voiceSample, setVoiceSample] = useState<Omit<VoiceSample, 'end'> | null>(null);
   const [voiceSamples, setVoiceSamples] = useState<VoiceSample[]>([]);
   const [skipVoiceSamples, setSkipVoiceSamples] = useState(false);
+  const [consultationStarted, setConsultationStarted] = useState(false);
+  const [calibrationSeconds, setCalibrationSeconds] = useState(0);
+  const calibrationOffset = useRef(0);
+  const started = useRef(false);
   const [playbackError, setPlaybackError] = useState('');
   const audio = useRef<HTMLAudioElement>(null);
   const capture = useRef<Capture | null>(null);
@@ -131,7 +135,8 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
     return () => window.removeEventListener('beforeunload', warn);
   }, [warnOnExit]);
   const demoExample = demoExampleFor(patient);
-  const lines = example ? demoExample?.transcript ?? [] : selected?.transcript ?? live;
+  const consultation = consultationOnly(live, voiceSamples, calibrationSeconds);
+  const lines = example ? demoExample?.transcript ?? [] : selected?.transcript ?? (consultationStarted ? consultation.transcript : []);
   const soundSource = example ? `${endpoint}?action=example&patient=${encodeURIComponent(patient)}` : localAudio ??
     (selected?.hasAudio ? sessionUrl(selected.id, 'audio') : undefined);
   const playback = useCompleteRecording(soundSource);
@@ -151,6 +156,10 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
     setVoiceSample(null);
     setVoiceSamples([]);
     setSkipVoiceSamples(false);
+    setConsultationStarted(false);
+    setCalibrationSeconds(0);
+    calibrationOffset.current = 0;
+    started.current = false;
     latestVoiceSamples.current = [];
     setPlaybackError('');
     clearAudio();
@@ -257,6 +266,7 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
     pendingTranscript.current = transcript;
     const saved = await api<SavedSession>(sessionUrl(id, 'transcript'), 'POST', {
       transcript, voiceSamples: latestVoiceSamples.current,
+      calibrationSeconds: calibrationOffset.current,
     }).catch(async (error) => {
       const current = await api<SavedSession>(sessionUrl(id)).catch(() => null);
       if (current?.transcript) return current;
@@ -267,7 +277,11 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
     setNotice(transcript.length ? 'Recording saved. Listen and confirm who spoke before approving.' : 'Recording saved. No speech was recognized.');
   }
 
-  function markVoice(role: VoiceSample['role']) {
+  async function markVoice(role: VoiceSample['role']) {
+    if (voiceSample) {
+      await capture.current?.flush('pause');
+      setMode('paused');
+    }
     const at = size.current / (sampleRate * 2);
     if (!voiceSample) {
       setVoiceSample({ role, start: at });
@@ -285,7 +299,26 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
     setVoiceSamples(samples);
     setVoiceSample(null);
     setError('');
-    setNotice(`${role} voice sample marked. ${voiceSamples.length ? 'Start the consultation.' : 'Mark the other voice, then start the consultation.'}`);
+    setNotice(`${role} voice registered for this session. ${voiceSamples.length ? 'Press Begin consultation when ready.' : 'Next, register the patient.'}`);
+  }
+
+  async function beginConsultation() {
+    await capture.current?.flush('pause');
+    // End the recognizer's setup utterance before the first consultation words.
+    // These silent frames are discarded with the calibration audio.
+    const boundary = new ArrayBuffer(sampleRate * 2 * 6);
+    clips.current.push(boundary);
+    size.current += boundary.byteLength;
+    for (let offset = 0; offset < boundary.byteLength; offset += 16000) socket.current?.send(boundary.slice(offset, offset + 16000));
+    const offset = size.current / (sampleRate * 2);
+    calibrationOffset.current = offset;
+    setCalibrationSeconds(offset);
+    setConsultationStarted(true);
+    started.current = true;
+    setProvisional('');
+    capture.current?.resume();
+    setMode('recording');
+    setNotice('Consultation recording started. The voice setup stays outside the saved recording and case history.');
   }
 
   async function finish(id: string) {
@@ -295,16 +328,24 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
     try {
       await capture.current?.flush('finish');
       stopMic();
-      if (!size.current) throw new Error('No audio captured. Check the microphone and start again.');
+      if (!started.current) {
+        await api(sessionUrl(id), 'DELETE');
+        select(null);
+        setNotice('Voice setup ended. No consultation was saved.');
+        return;
+      }
+      if (size.current <= calibrationOffset.current * sampleRate * 2) throw new Error('No consultation captured. Begin the consultation before finishing.');
       const recording = wav(clips.current, size.current);
       pending.current = { id, audio: recording };
       clearAudio();
-      objectUrl.current = URL.createObjectURL(recording);
+      const skip = Math.round(calibrationOffset.current * sampleRate) * 2;
+      const consultationAudio = recording.slice(44 + skip);
+      objectUrl.current = URL.createObjectURL(wav([await consultationAudio.arrayBuffer()], consultationAudio.size));
       setLocalAudio(objectUrl.current);
       // Keep the capture recoverable even if recognition fails while draining.
       const final = socket.current?.finish();
       void final?.catch(() => {});
-      await api(sessionUrl(id, 'audio'), 'PUT', recording);
+      await api(sessionUrl(id, 'audio') + `&calibrationSeconds=${calibrationOffset.current}`, 'PUT', recording);
       setSelected((current) => current && { ...current, hasAudio: true });
       if (!final) throw new Error('Recording saved. Retry transcription when the local service is available.');
       await persistTranscript(id, await final);
@@ -356,8 +397,8 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
         socket.current = await connect(created.id);
         if (!mounted.current || capture.current !== mic) throw new Error('The microphone is no longer available.');
         active.current = true;
-        mic.resume();
-        setMode('recording');
+        setMode('paused');
+        setNotice('Register both voices, then begin the consultation.');
       } catch (problem) {
         stopMic();
         socket.current?.close();
@@ -383,8 +424,10 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
           const response = await fetch(sessionUrl(id, 'audio'), { cache: 'no-store' });
           if (!response.ok) throw new Error('No saved audio is available for retry.');
           recording = await response.blob();
+          calibrationOffset.current = 0;
+          latestVoiceSamples.current = [];
         } else {
-          await api(sessionUrl(id, 'audio'), 'PUT', recording);
+          await api(sessionUrl(id, 'audio') + `&calibrationSeconds=${calibrationOffset.current}`, 'PUT', recording);
           setSelected((current) => current && { ...current, hasAudio: true });
         }
         if (pendingTranscript.current) { await persistTranscript(id, pendingTranscript.current); return; }
@@ -442,7 +485,7 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
   const changingPatient = !unlocked || !!localAudio || unsavedReview;
   const visit = visits.find(({ patientId }) => patientId === patient);
   const needsVoiceReview = review.some((entry) => entry.section !== null && entry.speaker === 'Unconfirmed');
-  const visibleReview = !example && !selected?.transcript && voiceSamples.length ? defaultReview(live, voiceSamples) : review;
+  const visibleReview = !example && !selected?.transcript && consultationStarted ? consultation.review : review;
   const byId = new Map(visibleReview.map((entry) => [entry.id, entry]));
 
   return (
@@ -487,17 +530,19 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
         <div className="flex flex-wrap items-center gap-2">
           {unlocked && !localAudio && !(selected?.hasAudio && !selected.transcript) &&
             <button className={primary} disabled={changingPatient || !patient} onClick={start}><Mic size={17} className="mr-1 inline" aria-hidden /> Start recording</button>}
-          {mode === 'recording' && <button className={control} disabled={busy || !!voiceSample} onClick={() => void run(async () => {
+          {mode === 'recording' && consultationStarted && <button className={control} disabled={busy || !!voiceSample} onClick={() => void run(async () => {
             await capture.current?.flush('pause'); setMode('paused');
           })}>Pause</button>}
-          {mode === 'paused' && <button className={control} onClick={() => { capture.current?.resume(); setMode('recording'); }}>Resume</button>}
-          {(mode === 'recording' || mode === 'paused') && selected && (
+          {mode === 'paused' && consultationStarted && <button className={control} onClick={() => { capture.current?.resume(); setMode('recording'); }}>Resume</button>}
+          {(mode === 'recording' || mode === 'paused') && consultationStarted && selected && (
             <button className={primary} disabled={busy || !!voiceSample} onClick={() => void run(() => finish(selected.id))}>Finish</button>
           )}
+          {(mode === 'recording' || mode === 'paused') && !consultationStarted && selected &&
+            <button className={control} disabled={busy} onClick={() => void run(() => finish(selected.id))}>Cancel voice setup</button>}
           {unlocked && selected && (localAudio || selected.hasAudio && !selected.transcript) &&
             <button className={primary} onClick={retry}>Retry transcription</button>}
-          <span role="status" className="text-sm font-medium text-slate-700">{mode === 'processing' ? 'Processing recording…' : mode === 'checking' ? 'Checking input' : mode === 'recording' ? 'Recording' : mode === 'paused' ? 'Paused' : busy ? 'Working…' : ''}</span>
-          {(mode === 'recording' || mode === 'paused') && <span className="font-mono text-sm">{clock(duration)}</span>}
+          <span role="status" className="text-sm font-medium text-slate-700">{mode === 'processing' ? 'Processing recording…' : mode === 'checking' ? 'Checking input' : !consultationStarted && (mode === 'recording' || mode === 'paused') ? 'Voice setup' : mode === 'recording' ? 'Recording consultation' : mode === 'paused' && consultationStarted ? 'Paused' : busy ? 'Working…' : ''}</span>
+          {consultationStarted && <span className="font-mono text-sm">{clock(Math.max(0, duration - calibrationSeconds))}</span>}
         </div>
         <p className="mt-2 text-sm text-slate-600">Live Hindi appears in Roman letters, such as “aap kaise hain”.</p>
         <details className="mt-3" open={mode === 'checking' || !!microphonePreview || undefined}>
@@ -534,20 +579,21 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
             <audio className="mt-1 w-full" src={microphonePreview} controls aria-label="Microphone check playback" />
           </div>}
         </details>
-        {mode === 'recording' && !skipVoiceSamples && voiceSamples.length < 2 && <div className="mt-3 space-y-2 rounded-lg bg-teal-50 p-3 text-teal-950">
-          <p className="font-semibold">{voiceSample ? `Only the ${voiceSample.role.toLowerCase()} should speak now` : voiceSamples.length ? 'Now sample the patient’s voice' : 'Help Calmed tell the two voices apart'}</p>
-          <p className="text-sm">For automatic labels, each person speaks alone for 3–15 seconds. You can also label voices after recording.</p>
+        {(mode === 'recording' || mode === 'paused') && !consultationStarted && <div className="mt-3 space-y-2 rounded-lg bg-teal-50 p-3 text-teal-950">
+          <p className="font-semibold">{voiceSample ? `Only the ${voiceSample.role.toLowerCase()} should speak now` : voiceSamples.length === 2 ? 'Both voice samples are ready' : skipVoiceSamples ? 'Ready to begin with manual speaker review' : voiceSamples.length ? 'Now sample the patient’s voice' : 'Help Calmed tell the two voices apart'}</p>
+          <p className="text-sm">Each person speaks alone for 3–15 seconds. These samples identify the voices for this visit and are removed from the saved consultation.</p>
           <div className="flex flex-wrap gap-2">
             {voiceSample ? <>
-              <button className={control} onClick={() => markVoice(voiceSample.role)}>Save {voiceSample.role.toLowerCase()} sample</button>
-              <button className={control} onClick={() => { setVoiceSample(null); setNotice('Voice sample cancelled.'); }}>Cancel sample</button>
+              <button className={control} disabled={busy} onClick={() => void run(() => markVoice(voiceSample.role))}>Save {voiceSample.role.toLowerCase()} sample</button>
+              <button className={control} disabled={busy} onClick={() => void run(async () => {
+                await capture.current?.flush('pause'); setMode('paused'); setVoiceSample(null); setNotice('Voice sample cancelled.');
+              })}>Cancel sample</button>
             </> : <>
-              {voiceSamples.length === 0 ? (
-                <button className={control} onClick={() => markVoice('Doctor')}>Sample doctor voice</button>
-              ) : (
-                <button className={control} onClick={() => markVoice('Patient')}>Sample patient voice</button>
-              )}
-              <button className={control} onClick={() => setSkipVoiceSamples(true)}>Skip voice samples</button>
+              {!skipVoiceSamples && voiceSamples.length < 2 && <button className={control} disabled={busy} onClick={() => void run(async () => {
+                capture.current?.resume(); setMode('recording'); await markVoice(voiceSamples.length ? 'Patient' : 'Doctor');
+              })}>{voiceSamples.length ? 'Sample patient voice' : 'Sample doctor voice'}</button>}
+              {(voiceSamples.length === 2 || skipVoiceSamples) && <button className={primary} disabled={busy} onClick={() => void run(beginConsultation)}>Begin consultation</button>}
+              {voiceSamples.length < 2 && !skipVoiceSamples && <button className={control} disabled={busy} onClick={() => setSkipVoiceSamples(true)}>Skip voice samples</button>}
             </>}
           </div>
         </div>}
@@ -628,7 +674,7 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
               </div>;
             })}
           </ol>
-          {provisional && <p className="mt-3 text-sm italic text-slate-500">Listening… {provisional}</p>}
+          {provisional && consultationStarted && <p className="mt-3 text-sm italic text-slate-500">Listening… {provisional}</p>}
         </section>
       )}
       {review.length > 0 && <section className={panel} aria-label="Case history">

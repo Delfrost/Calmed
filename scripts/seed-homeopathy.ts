@@ -34,6 +34,24 @@ async function main() {
         batches: { create: { batchNumber: `DEMO-${letter}`, quantity: 500, costPrice: 0, sellingPrice: 0, expiryDate: new Date('2099-01-01') } },
       } });
     }
+    await tx.clinic.upsert({ where: { id: 'clinic-001' }, update: {}, create: {
+      id: 'clinic-001', name: 'Calmed Polyclinic Demo', address: 'Fictional demo clinic', phone: '0000000099',
+    } });
+    for (const [role, email, password, firstName] of [
+      ['DOCTOR', 'doctor@medflow.in', 'doctor123', 'Anand'],
+      ['RECEPTIONIST', 'receptionist@medflow.in', 'reception123', 'Sunita'],
+      ['PHARMACIST', 'pharmacist@medflow.in', 'pharma123', 'Amit'],
+      ['ADMIN', 'admin@medflow.in', 'admin123', 'Rajesh'],
+      ['NURSE', 'nurse@medflow.in', 'nurse123', 'Mary'],
+    ] as const) {
+      const user = await tx.user.upsert({ where: { email }, update: {}, create: {
+        id: `calmed-demo-${role.toLowerCase()}`, clinicId: 'clinic-001', email,
+        passwordHash: await hash(password, 12), firstName, lastName: 'Demo', role,
+      } });
+      if (role === 'DOCTOR') await tx.doctorProfile.upsert({ where: { userId: user.id }, update: {}, create: {
+        userId: user.id, specialization: 'General medicine', licenseNumber: 'CALMED-FICTIONAL-DEMO',
+      } });
+    }
   });
 }
 

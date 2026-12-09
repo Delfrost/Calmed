@@ -70,6 +70,18 @@ export function defaultReview(segments: Segment[], samples: VoiceSample[] = []):
   });
 }
 
+export function consultationOnly(segments: Segment[], samples: VoiceSample[], startsAt: number) {
+  const review = defaultReview(segments, samples);
+  const kept = segments.map((segment, index) => ({ segment, review: review[index] }))
+    .filter(({ segment }) => segment.start >= startsAt);
+  return {
+    transcript: kept.map(({ segment }, index) => ({
+      ...segment, id: index + 1, start: segment.start - startsAt, end: segment.end - startsAt,
+    })),
+    review: kept.map(({ review }, index) => ({ ...review, id: index + 1, section: sections.length - 1 })),
+  };
+}
+
 export function labelSpeakerTrack(review: ReviewLine[], segments: Segment[], track: number, role: SpeakerRole) {
   const ids = new Set(segments.filter(({ speaker }) => speaker === track).map(({ id }) => id));
   const otherTracks = new Set(segments.filter(({ speaker }) => speaker > 0 && speaker !== track).map(({ id }) => id));

@@ -10,6 +10,7 @@ const api = '/api/homeopathy';
 const jars = new Map();
 
 async function verifySpeech(ticket, pcm, reference) {
+  const duration = pcm.length / 32000;
   const require = createRequire(import.meta.url);
   const Socket = require('next/dist/compiled/ws');
   let updates = [];
@@ -45,7 +46,7 @@ async function verifySpeech(ticket, pcm, reference) {
   let total = 0;
   let assigned = 0;
   let agreement = 0;
-  for (let frame = 0; frame < 210; frame++) {
+  for (let frame = 0; frame < Math.floor(duration * 10); frame++) {
     const t = (frame + 0.5) / 10;
     const expected = reference.find((line) => line.start <= t && t < line.end);
     if (!expected) continue;
@@ -60,7 +61,7 @@ async function verifySpeech(ticket, pcm, reference) {
   console.log(`Synthetic diarization: ${(coverage * 100).toFixed(1)}% speech coverage, ${(precision * 100).toFixed(1)}% correct speaker among assigned frames.`);
   assert.ok(coverage >= 0.65, 'Too much reference speech was left without a speaker.');
   assert.ok(precision >= 0.8, 'Too much assigned speech went to the wrong speaker.');
-  assert.ok(spoken.every((line) => line.start >= 0 && line.end >= line.start && line.end <= 21.5), 'Timestamp falls outside the source recording.');
+  assert.ok(spoken.every((line) => line.start >= 0 && line.end >= line.start && line.end <= duration + 0.5), 'Timestamp falls outside the source recording.');
   return updates.filter((line) => line.text?.trim() && line.speaker !== -2)
     .map((line, index) => ({ id: index + 1, speaker: line.speaker, start: seconds(line.start), end: seconds(line.end), text: line.text }));
 }
@@ -89,19 +90,22 @@ async function request(path, { role = 'public', method = 'GET', body, status = 2
   return response;
 }
 
-async function login(role, email) {
+async function login(role, email, password = 'calmed-homeopathy-demo', expectedRole = role.toUpperCase()) {
   const response = await request('/api/auth/csrf', { role });
   const { csrfToken } = await response.json();
   await request('/api/auth/callback/credentials', {
     role, method: 'POST', status: 302,
-    body: new URLSearchParams({ csrfToken, email, password: 'calmed-homeopathy-demo', callbackUrl: base + '/login' }),
+    body: new URLSearchParams({ csrfToken, email, password, callbackUrl: base + '/login' }),
   });
   const session = await (await request('/api/auth/session', { role })).json();
-  assert.equal(session.user.role, role.toUpperCase());
+  assert.equal(session.user.role, expectedRole);
 }
 
 const loginPage = await (await request('/login')).text();
 assert.match(loginPage, /Jeevandeep Foundation/);
+for (const label of ['Lead Cardiologist', 'Front Desk Lead', 'Head Pharmacist', 'Clinic Director', 'Head Ward Nurse']) {
+  assert.ok(loginPage.includes(label), `Standard Calmed module missing: ${label}`);
+}
 await request(api, { status: 404 });
 await login('doctor', 'homeopathy@example.test');
 await login('receptionist', 'jeevandeep-reception@example.test');
@@ -109,6 +113,9 @@ await login('pharmacist', 'jeevandeep-pharmacy@example.test');
 await request(api, { role: 'receptionist', status: 404 });
 await request(api, { role: 'pharmacist', status: 404 });
 await request('/homeopathy', { role: 'doctor' });
+const together = await (await request('/homeopathy?desk=together', { role: 'doctor' })).text();
+assert.match(together, /Patient check-in/);
+assert.match(together, /Choose a patient/);
 await request('/homeopathy', { role: 'pharmacist' });
 await request('/homeopathy', { role: 'receptionist' });
 const legacy = await request('/doctor/ipd/ot', { role: 'doctor', status: 307 });
@@ -154,6 +161,29 @@ try {
     } finally {
       await request(probeUrl, { role: 'doctor', method: 'DELETE' });
     }
+    const setupProbe = await (await request(`${api}?patient=${patient}`, { role: 'doctor', method: 'POST', status: 201 })).json();
+    const setupUrl = `${api}?id=${setupProbe.id}`;
+    try {
+      const consultation = fixture.subarray(44, 44 + 32000 * 21);
+      const pcm = Buffer.concat([fixture.subarray(44, 44 + 32000 * 4), fixture.subarray(44 + 32000 * 12, 44 + 32000 * 17), Buffer.alloc(32000 * 6), consultation]);
+      const reference = [{ speaker: 1, start: 0, end: 3.816 }, { speaker: 2, start: 4, end: 9 },
+        ...records.filter((line) => line.start < 21).map((line) => ({ ...line, start: line.start + 15, end: Math.min(line.end, 21) + 15 }))];
+      const { ticket } = await (await request(`${setupUrl}&action=ticket`, { role: 'doctor', method: 'POST' })).json();
+      const recognized = await verifySpeech(ticket, pcm, reference);
+      const header = Buffer.from(fixture.subarray(0, 44));
+      header.writeUInt32LE(pcm.length + 36, 4);
+      header.writeUInt32LE(pcm.length, 40);
+      await request(`${setupUrl}&action=audio&calibrationSeconds=15`, { role: 'doctor', method: 'PUT', body: Buffer.concat([header, pcm]) });
+      const saved = await (await request(`${setupUrl}&action=transcript`, { role: 'doctor', method: 'POST', body: {
+        transcript: recognized, calibrationSeconds: 15,
+        voiceSamples: [{ role: 'Doctor', start: 0, end: 4 }, { role: 'Patient', start: 4, end: 9 }],
+      } })).json();
+      for (const role of ['Doctor', 'Patient']) assert.ok(saved.review.some((line) => line.speaker === role), `${role} identity was lost after voice setup.`);
+      assert.ok(saved.transcript.length && saved.transcript.every((line) => line.start >= 0 && line.end <= 21.5));
+      const audio = Buffer.from(await (await request(`${setupUrl}&action=audio`, { role: 'doctor' })).arrayBuffer());
+      assert.deepEqual(audio.subarray(44), consultation);
+      console.log('Real speech setup retained both speaker identities in a separate consultation and excluded setup audio.');
+    } finally { await request(setupUrl, { role: 'doctor', method: 'DELETE' }); }
   }
   await request(audio, { role: 'receptionist', status: 404 });
   await request(audio, { role: 'doctor', method: 'PUT', body: new Uint8Array([1, 2]), status: 400 });
@@ -169,6 +199,23 @@ try {
   assert.equal(saved.review[0].speaker, 'Unconfirmed');
   assert.equal(saved.review[0].section, null);
   assert.equal(saved.review[2].speaker, 'Unconfirmed');
+  const calibrationProbe = await (await request(`${api}?patient=${patient}`, { role: 'doctor', method: 'POST', status: 201 })).json();
+  const calibrationUrl = `${api}?id=${calibrationProbe.id}`;
+  try {
+    await request(`${calibrationUrl}&action=audio&calibrationSeconds=11.228`, { role: 'doctor', method: 'PUT', body: fixture });
+    const trimmed = Buffer.from(await (await request(`${calibrationUrl}&action=audio`, { role: 'doctor' })).arrayBuffer());
+    const skip = Math.round(11.228 * 16000) * 2;
+    assert.equal(trimmed.length, fixture.length - skip);
+    assert.deepEqual(trimmed.subarray(44), fixture.subarray(44 + skip));
+    const onlyConsultation = await (await request(`${calibrationUrl}&action=transcript`, {
+      role: 'doctor', method: 'POST', body: { transcript, calibrationSeconds: 11.228,
+        voiceSamples: [{ role: 'Doctor', start: 0, end: 4 }, { role: 'Patient', start: 4, end: 8 }] },
+    })).json();
+    assert.equal(onlyConsultation.transcript[0].start, 0);
+    assert.equal(onlyConsultation.transcript[0].text, transcript[2].text);
+    assert.ok(!onlyConsultation.transcript.some((line) => line.text === transcript[0].text));
+    console.log('Voice setup was removed from both saved audio and transcript with consultation timestamps reset.');
+  } finally { await request(calibrationUrl, { role: 'doctor', method: 'DELETE' }); }
   await request(session, { role: 'doctor', method: 'PATCH', status: 400, body: { review: saved.review, approve: true, revision: saved.revision } });
   const review = records.map(({ id, speaker, section }) => ({
     id, speaker: speaker === 1 ? 'Doctor' : 'Patient', correction: id === 2 ? 'Reviewed question.' : null, section,
@@ -209,4 +256,18 @@ await request(clinic, { role: 'doctor', method: 'POST', body: { action: 'dispens
 await request(clinic, { role: 'pharmacist', method: 'POST', body: { action: 'dispense', id: rxId } });
 await request(clinic, { role: 'pharmacist', method: 'POST', body: { action: 'dispense', id: rxId }, status: 409 });
 await request(clinic, { role: 'doctor', method: 'POST', body: { action: 'finish-visit', id: visitId } });
+const { id: presentationVisit } = await (await request(clinic, { role: 'doctor', method: 'POST', body: checkIn })).json();
+await request(clinic, { role: 'doctor', method: 'POST', body: { action: 'finish-visit', id: presentationVisit } });
 console.log('Homeopathy checked in a patient, sent the doctor’s instructions, dispensed once and completed the visit.');
+for (const [role, email, password, path] of [
+  ['DOCTOR', 'doctor@medflow.in', 'doctor123', '/doctor'],
+  ['RECEPTIONIST', 'receptionist@medflow.in', 'reception123', '/receptionist'],
+  ['PHARMACIST', 'pharmacist@medflow.in', 'pharma123', '/pharmacist'],
+  ['ADMIN', 'admin@medflow.in', 'admin123', '/admin'],
+  ['NURSE', 'nurse@medflow.in', 'nurse123', '/nurse'],
+]) {
+  const jar = `standard-${role}`;
+  await login(jar, email, password, role);
+  await request(path, { role: jar });
+}
+console.log('All five original Calmed module accounts signed in and opened their dashboards.');

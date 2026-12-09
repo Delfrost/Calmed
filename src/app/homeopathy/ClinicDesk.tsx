@@ -1,12 +1,21 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiRequest } from '@/lib/client-api';
 
 export type DemoPatient = { id: string; firstName: string; lastName: string };
 export type Visit = { id: string; patientId: string; tokenNumber: number };
 export type Medicine = { id: string; name: string };
+
+export function LiveDemoRefresh() {
+  const router = useRouter();
+  useEffect(() => {
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') router.refresh(); }, 5000);
+    return () => clearInterval(timer);
+  }, [router]);
+  return null;
+}
 type Prescription = {
   id: string; status: string; notes: string | null; patient: Omit<DemoPatient, 'id'>;
   items: { id: string; dosage: string; frequency: string; duration: string; instructions: string | null; quantity: number; medicine: { name: string } }[];

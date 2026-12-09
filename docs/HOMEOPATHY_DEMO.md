@@ -16,7 +16,7 @@ npx --no-install tsx scripts/seed-homeopathy.ts
 node node_modules/next/dist/bin/next dev --turbopack --hostname 127.0.0.1
 ```
 
-Open the Jeevandeep Foundation card at `/login` and choose **Doctor**, **Reception**, or **Pharmacy**. **Switch role** returns to the login page. All three roles use the same Homeopathy workspace.
+Open `/login`. All five regular Calmed modules are available alongside Jeevandeep Foundation. Under Homeopathy choose **Doctor**, **Reception**, or **Pharmacy**. In Doctor, **Show Reception + Doctor** opens both desks side by side for the presentation. The combined demo authorizes the demo doctor to check patients in, and the waiting list refreshes automatically. **Switch role** returns to the full login page.
 
 - **Reception** checks in one of the fictional patients. The doctor's patient picker marks the patient **Waiting**.
 - **Doctor** chooses a patient, records or opens their example, and reviews who spoke. **Medicine instructions** is optional. Enter pills per dose, times per day, days, the exact timing, and any general instructions. **Send to pharmacy** sends the doctor's entries for dispensing. **Finish visit** clears the waiting check-in.
@@ -44,7 +44,9 @@ Install [Ollama for Windows](https://github.com/ollama/ollama/blob/main/docs/win
 - **Kabir Das, follow-up.** Describe a previous symptom and explicitly say it is absent now. Repeat a worry with a different meaning or emphasis. The speaker and wording should stay attached to each passage.
 - **Maya Rao, difficult recording.** Leave a long silent pause, speak more quietly, interrupt once, and try one brief overlap. Check the audio before correcting uncertain attribution.
 
-Run the first scenario for five minutes live. After **Start recording**, sample the doctor first and the patient second for three to fifteen seconds each. Have each person speak alone. Calmed applies automatic labels only if both samples identify different acoustic tracks. Use **Hear speaker** and the role selectors to correct two tracks, or **Edit this line** to correct a single passage. If Calmed merges both people into one track, use the individual lines or record again with both voices clearly audible. The samples stay in the source recording and can be restored if excluded from the history.
+After **Start recording**, complete voice setup first. Select **Sample doctor voice**, speak for three to fifteen seconds, and **Save doctor sample**. Repeat for the patient. Press **Begin consultation** to start the visit recording. The same acoustic speaker tracker continues throughout the session, using both sample windows to name the voices. The setup speech is removed from the saved WAV, transcript and case history, and consultation timestamps begin at zero. Do not speak until **Recording consultation** appears.
+
+Calmed applies automatic labels only if both samples identify different acoustic tracks. Use **Hear speaker** to check them and correct individual lines if necessary. If recognition must be retried from a saved consultation after reloading, confirm the speaker roles again because the discarded setup audio is no longer available.
 
 Ira, Kabir and Maya each have a different **Prerecorded example**. Use **Play full recording** or any transcript timestamp. The written examples show Hindi in Devanagari. The live model writes Hindi phonetically in Roman letters.
 
@@ -61,3 +63,9 @@ The timing targets require the physical microphone rehearsal. Recognition and sp
 For a scripted check on the seeded disposable database, run `node tests/homeopathy-smoke.mjs`. Set `HOMEOPATHY_SMOKE_SPEECH=true` to stream the fixture through the running speech service, or `HOMEOPATHY_SMOKE_NOTES=true` to include a real Ollama draft.
 On Windows, `node tests/homeopathy-browser.mjs` checks playback, seeking, and the mic preview in Chrome using the synthetic WAV as its microphone input.
 See [the microphone and speaker evaluation](../evals.md) for the full test run, the measured speaker scores, and the external microphone checklist.
+
+## Presentation on 10 December
+
+From the project directory run `./scripts/start-homeopathy-demo.ps1` in PowerShell. This starts the disposable database, adds missing fictional demo accounts without resetting records, builds Calmed and starts the cached speech models. Wait for **Demo ready** and open `http://127.0.0.1:3000/login`. Service logs are under the ignored `test-output` directory.
+
+Open Homeopathy as Doctor and select **Show Reception + Doctor**. Check in Ira in the left panel, then use the doctor panel to open Ira's example or register voices and begin a new consultation. Give a brief fictional conversation, finish, review, and optionally send medicine instructions. The original five module cards can be shown again through **Switch role**.

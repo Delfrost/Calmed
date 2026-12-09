@@ -6,7 +6,7 @@ import { auth } from '@/lib/auth';
 import { ApiError } from '@/lib/api-error';
 import { isHomeopathyDoctor } from '@/lib/homeopathy-demo';
 import { demoExampleFor } from '@/lib/homeopathy-example';
-import { applyDraft, defaultReview, maxAudioBytes, maxSeconds, quotedText, roles, sections, type ReviewLine, type Segment, type VoiceSample } from '@/lib/homeopathy-transcript';
+import { applyDraft, consultationOnly, defaultReview, maxAudioBytes, maxSeconds, quotedText, roles, sections, type ReviewLine, type Segment, type VoiceSample } from '@/lib/homeopathy-transcript';
 import { prisma } from '@/lib/prisma';
 import { consumeLimit } from '@/lib/rate-limit';
 import { parseObject, readLimitedBody, readLimitedBytes } from '@/lib/request-body';
@@ -101,8 +101,14 @@ async function handle(req: Request) {
       wav.readUInt32LE(24) !== 16000 || wav.readUInt32LE(28) !== 32000 || wav.readUInt16LE(32) !== 2 ||
       wav.readUInt16LE(34) !== 16 || wav.toString('ascii', 36, 40) !== 'data' ||
       wav.readUInt32LE(40) !== wav.length - 44) throw new ApiError(400, 'Invalid demo recording format.');
+    const offset = Number(url.searchParams.get('calibrationSeconds') ?? 0);
+    const skip = Math.round(offset * 16000) * 2;
+    if (!Number.isFinite(offset) || offset < 0 || offset > 120 || skip >= wav.length - 44) throw new ApiError(400, 'No consultation audio after voice setup.');
+    const audio = Buffer.concat([wav.subarray(0, 44), wav.subarray(44 + skip)]);
+    audio.writeUInt32LE(audio.length - 8, 4);
+    audio.writeUInt32LE(audio.length - 44, 40);
     const saved = await prisma.homeopathySession.updateMany({
-      where: { ...where, transcript: { equals: Prisma.DbNull }, audio: null }, data: { audio: bytes },
+      where: { ...where, transcript: { equals: Prisma.DbNull }, audio: null }, data: { audio },
     });
     if (!saved.count && !(await prisma.homeopathySession.count({ where: { ...where, audio: { not: null } } }))) {
       throw new ApiError(409, 'Recording state changed. Reload and try again.');
@@ -112,6 +118,8 @@ async function handle(req: Request) {
   const body = parseObject(await readLimitedBody(req.body, 1_048_576));
   if (req.method === 'POST' && action === 'transcript') {
     const transcript = body.transcript as Segment[];
+    const offset = body.calibrationSeconds ?? 0;
+    if (typeof offset !== 'number' || !Number.isFinite(offset) || offset < 0 || offset > 120) throw new ApiError(400, 'Invalid consultation start.');
     const samples = (body.voiceSamples ?? []) as VoiceSample[];
     if (!Array.isArray(samples) || samples.length > 2 || samples.some((sample) =>
       !sample || (sample.role !== 'Doctor' && sample.role !== 'Patient') ||
@@ -120,15 +128,19 @@ async function handle(req: Request) {
     ) || (samples.length === 2 && (samples[0].role === samples[1].role || samples[0].end > samples[1].start))) {
       throw new ApiError(400, 'Invalid voice samples.');
     }
+    if (offset > 0 && samples.some((sample) => sample.end > offset)) throw new ApiError(400, 'Voice setup must finish before the consultation starts.');
     if (!Array.isArray(transcript) || transcript.length > 2000 || transcript.some((line, index) =>
       !line || line.id !== index + 1 || !Number.isInteger(line.speaker) ||
       !Number.isFinite(line.start) || !Number.isFinite(line.end) || line.start < 0 || line.end < line.start ||
       line.end > maxSeconds + 1 || (index > 0 && line.start < transcript[index - 1].start) ||
       typeof line.text !== 'string' || !line.text.trim() || line.text.length > 4000)) throw new ApiError(400, 'Invalid transcript.');
     if (session.transcript !== null) throw new ApiError(409, 'Transcript already saved.');
+    const consultation = offset > 0 ? consultationOnly(transcript, samples, offset) : {
+      transcript: transcript.map(({ id, speaker, start, end, text }) => ({ id, speaker, start, end, text })), review: defaultReview(transcript, samples),
+    };
     const result = await prisma.homeopathySession.updateMany({
       where: { ...where, transcript: { equals: Prisma.DbNull }, audio: { not: null } },
-      data: { transcript: transcript.map(({ id, speaker, start, end, text }) => ({ id, speaker, start, end, text })), review: defaultReview(transcript, samples), revision: { increment: 1 } },
+      data: { ...consultation, revision: { increment: 1 } },
     });
     if (!result.count) throw new ApiError(409, 'Save the recording before the transcript.');
     return json(await prisma.homeopathySession.findFirst({ where, select }));

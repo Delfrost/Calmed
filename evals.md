@@ -49,6 +49,21 @@ Record the Windows device name, browser, input boost, fixture/script used, and o
 
 ## Results
 
+The 9 December demo regression additionally checks that the five standard module cards are visible, Reception and Doctor render together, and voice setup is removed byte-for-byte from the stored WAV. Transcript tests remove sample words, preserve the speaker-role mapping and reset consultation timestamps to zero. Browser recording now registers both samples before **Begin consultation**, then captures only the visit through pause/resume and simulated unplug.
+
+### 9 December verification
+
+- All 23 unit tests passed, including consultation-only text, timestamp reset and retained speaker roles.
+- All 92 existing Calmed HTTP regression checks passed against an isolated database.
+- Chrome passed the combined Reception + Doctor view, three distinct examples, seeking, microphone preview, simulated USB selection, voice registration, consultation start, pause/resume and playable recovery after disconnect.
+- The final rebuilt-browser run also passed cancelling voice setup, releasing the input, immediately restarting and saving both samples before beginning the consultation. Saving a sample flushes its final PCM frames and locks the controls until complete. Debug requests and button readiness checks now fail explicitly rather than hanging or silently skipping clicks.
+- Homeopathy HTTP checks passed byte-for-byte removal of setup audio, removal of setup transcript, review/approval/reset, and Reception → Doctor → Pharmacy handoff. All five original module accounts signed in and opened their dashboards.
+- The real cached speech service again measured 95.1% assigned speech coverage and 97.4% correct speaker among assigned frames on the bilingual synthetic fixture. The sample windows mapped the distinct tracks to Doctor and Patient.
+- A second real-service run prepended separate doctor and patient samples plus the setup boundary to a 21-second consultation. Both identities survived in the saved consultation, with setup audio excluded exactly. This longer fixture measured 94.9% assigned coverage and 96.0% correct speaker among assigned frames.
+- Production build, TypeScript, scoped ESLint and launcher syntax checks passed. The demo launcher was exercised against the disposable database and cached models.
+- Ponytail review retained the current models, schema and capture pipeline. Setup and consultation now share one acoustic tracker while only consultation audio/text is persisted. Unclear or overlapping tracks still require review, and speaker identities last for the session rather than across future visits.
+- Real external microphone, loudspeaker and presenter voices still require the physical rehearsal above. No live-room accuracy or perfect overlapping-speech claim follows from these automated checks.
+
 Run on 7 December 2026 against the local disposable database:
 
 - Unit suite passed all 21 tests. TypeScript, scoped ESLint and the production build passed.

@@ -22,7 +22,7 @@ export async function POST(request: Request) {
     if (action === 'dispense' && role === 'PHARMACIST') {
       const id = requiredText(body.id, 'Prescription');
       await prisma.$transaction(tx => dispensePrescription(tx, id, demoClinic, user.id), { isolationLevel: 'Serializable' });
-    } else if (action === 'check-in' && role === 'RECEPTIONIST') {
+    } else if (action === 'check-in' && (role === 'RECEPTIONIST' || role === 'DOCTOR')) {
       const patientId = requiredText(body.patientId, 'Patient');
       createdId = await prisma.$transaction(async (tx) => {
         if (!await tx.patient.findFirst({ where: { id: patientId, clinicId: demoClinic }, select: { id: true } })) {

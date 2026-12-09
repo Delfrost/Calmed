@@ -38,9 +38,11 @@ try {
     const resolve = pending.get(message.id);
     if (resolve) { pending.delete(message.id); resolve(message); }
   };
-  const rpc = (method, params) => new Promise((ready) => {
-    pending.set(++id, ready);
-    ws.send(JSON.stringify({ method, params, id }));
+  const rpc = (method, params) => new Promise((ready, reject) => {
+    const callId = ++id;
+    const timer = setTimeout(() => { pending.delete(callId); reject(new Error(`Chrome did not respond to ${method}`)); }, 20000);
+    pending.set(callId, (message) => { clearTimeout(timer); ready(message); });
+    ws.send(JSON.stringify({ method, params, id: callId }));
   });
   const evaluate = async (expression) => {
     const { result, error } = await rpc('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
@@ -62,7 +64,11 @@ try {
     })()`);
     throw new Error(`Browser condition timed out: ${expression} ${JSON.stringify(page)}`);
   }
-  const click = (label) => evaluate(`[...document.querySelectorAll('button')].find(b => b.innerText.trim() === ${JSON.stringify(label)})?.click()`);
+  const click = async (label) => {
+    const button = `[...document.querySelectorAll('button')].find(b => b.innerText.trim() === ${JSON.stringify(label)})`;
+    await until(`!!${button} && !${button}.disabled`);
+    await evaluate(`${button}.click()`);
+  };
   async function pickPatient(id) {
     await evaluate(`(() => {
       const select = document.querySelector('option[value="jeevandeep-demo-patient-1"]').parentElement;
@@ -105,6 +111,10 @@ try {
   await until(`Object.keys(${card} ?? {}).some(key => key.startsWith('__reactProps'))`);
   await evaluate(`${card}.click()`);
   await until(`location.pathname === '/homeopathy' && document.body.innerText.includes('Open prerecorded example')`);
+  await evaluate(`[...document.querySelectorAll('a')].find(a => a.innerText === 'Show Reception + Doctor').click()`);
+  await until(`location.search.includes('desk=together') && document.body.innerText.includes('Patient check-in') && document.body.innerText.includes('Choose a patient')`);
+  await evaluate(`[...document.querySelectorAll('a')].find(a => a.innerText === 'Doctor view').click()`);
+  await until(`!location.search && document.body.innerText.includes('Open prerecorded example')`);
   assert.equal(await evaluate(`!!document.querySelector('a[href*="/ipd"], a[href*="/ot"], a[href*="/billing"]')`), false);
   await rpc('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await until('innerWidth === 390');
@@ -157,14 +167,26 @@ try {
   assert.equal(await evaluate('window.usbTrack.readyState'), 'ended');
   if (process.env.HOMEOPATHY_BROWSER_RECORD === 'true') {
     await click('Start recording');
+    await until(`document.body.innerText.includes('Cancel voice setup')`);
+    await click('Cancel voice setup');
+    await until(`document.body.innerText.includes('Voice setup ended. No consultation was saved.')`);
+    assert.equal(await evaluate('window.usbTrack.readyState'), 'ended');
+    await click('Start recording');
     await until(`document.body.innerText.includes('Sample doctor voice')`);
     await click('Sample doctor voice');
     await sleep(4100);
     await click('Save doctor sample');
+    await until(`document.body.innerText.includes('Sample patient voice')`);
+    await click('Sample patient voice');
+    await sleep(4100);
+    await click('Save patient sample');
+    await click('Begin consultation');
+    await until(`document.body.innerText.includes('Recording consultation')`);
+    assert.equal(await evaluate(`document.querySelector('section[aria-label="Transcript"]')?.innerText.includes('Doctor voice sample') ?? false`), false);
     await click('Pause');
     await until(`document.body.innerText.includes('Resume')`);
     await click('Resume');
-    await sleep(4500);
+    await sleep(8500);
     await evaluate('setUsbPresent(false)');
     await until(`document.body.innerText.includes('Microphone disconnected. Review the audio captured so far.')`, 180000);
     await until(`document.querySelector('audio[aria-label="Consultation recording"]')?.duration >= 7.5`);
