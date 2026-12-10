@@ -1,14 +1,17 @@
-import { maxAudioBytes, sampleRate, snapshot, type Segment } from '@/lib/homeopathy-transcript';
+import { maxAudioBytes, sampleRate, snapshot, type Segment, type VoiceSample } from '@/lib/homeopathy-transcript';
 
-export type SpeechUpdate = (segments: Segment[], provisional: string) => void;
+export type SpeechUpdate = (segments: Segment[], provisional: string, verifiedSpeakerRoles?: boolean) => void;
 
-export async function speechSocket(ticket: string, update: SpeechUpdate, interrupted: () => void) {
+export async function speechSocket(ticket: string, update: SpeechUpdate, interrupted: () => void, warning: (message: string) => void = () => {}) {
   const ws = new WebSocket(`ws://127.0.0.1:8000/asr?ticket=${encodeURIComponent(ticket)}`);
   let ready = false;
   let finished = false;
   let lines: Segment[] = [];
+  let sentBytes = 0;
   let resolveFinal: ((lines: Segment[]) => void) | undefined;
   let rejectFinal: ((reason: Error) => void) | undefined;
+  let resolveEnrollment: ((result: { separable: boolean; warnings: string[] }) => void) | undefined;
+  let rejectEnrollment: ((reason: Error) => void) | undefined;
   const error = new Error('Speech service disconnected. Retry transcription from the saved audio.');
   await new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(() => { ws.close(); reject(new Error('Speech service did not respond. Start it locally and try again.')); }, 8000);
@@ -16,6 +19,7 @@ export async function speechSocket(ticket: string, update: SpeechUpdate, interru
       clearTimeout(timeout);
       reject(error);
       rejectFinal?.(error);
+      rejectEnrollment?.(error);
       if (ready && !finished) interrupted();
     }
     ws.onclose = failed;
@@ -28,28 +32,44 @@ export async function speechSocket(ticket: string, update: SpeechUpdate, interru
           resolve();
         } else if (message.status === 'error' || message.type === 'error') {
           ws.close();
+        } else if (message.type === 'quality_warning' && typeof message.message === 'string') {
+          warning(message.message);
+        } else if (message.type === 'voice_setup' && typeof message.separable === 'boolean' && Array.isArray(message.warnings)) {
+          resolveEnrollment?.({ separable: message.separable, warnings: message.warnings.filter((value: unknown) => typeof value === 'string') });
         } else if (message.type === 'ready_to_stop') {
           finished = true;
           resolveFinal?.(lines);
         } else if (Array.isArray(message.lines)) {
           lines = snapshot(message.lines);
-          update(lines, [message.buffer_diarization, message.buffer_transcription].filter(Boolean).join(' '));
+          update(lines, [message.buffer_diarization, message.buffer_transcription].filter(Boolean).join(' '), message.verified_speaker_roles === true);
         }
       } catch { ws.close(); }
     };
   });
   return {
+    enroll(voiceSamples: VoiceSample[], calibrationSeconds: number) {
+      return new Promise<{ separable: boolean; warnings: string[] }>((resolve, reject) => {
+        if (ws.readyState !== WebSocket.OPEN) { reject(error); return; }
+        const timeout = setTimeout(() => { rejectEnrollment = undefined; resolveEnrollment = undefined; reject(new Error('Voice check timed out. Try clear samples from two different people.')); }, 30_000);
+        resolveEnrollment = (result) => { clearTimeout(timeout); resolveEnrollment = undefined; rejectEnrollment = undefined; resolve(result); };
+        rejectEnrollment = (reason) => { clearTimeout(timeout); resolveEnrollment = undefined; rejectEnrollment = undefined; reject(reason); };
+        ws.send(JSON.stringify({ type: 'enroll', voiceSamples, calibrationSeconds }));
+      });
+    },
     send(chunk: ArrayBuffer) {
       if (ws.readyState !== WebSocket.OPEN) return;
       if (ws.bufferedAmount > 524_288) { ws.close(); return; }
       ws.send(chunk);
+      sentBytes += chunk.byteLength;
     },
-    finish() {
+    finish(voiceSamples: VoiceSample[] = [], calibrationSeconds = 0) {
       return new Promise<Segment[]>((resolve, reject) => {
         if (ws.readyState !== WebSocket.OPEN) { reject(error); return; }
-        const timeout = setTimeout(() => { ws.close(); reject(error); }, 180_000);
+        // CPU finalization includes the complete recording and acoustic checks.
+        const timeout = setTimeout(() => { ws.close(); reject(error); }, Math.max(180_000, sentBytes / (sampleRate * 2) * 6000 + 60_000));
         resolveFinal = (value) => { clearTimeout(timeout); resolve(value); };
         rejectFinal = (reason) => { clearTimeout(timeout); reject(reason); };
+        ws.send(JSON.stringify({ type: 'finalize', voiceSamples, calibrationSeconds }));
         ws.send(new ArrayBuffer(0));
       });
     },

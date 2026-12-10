@@ -118,6 +118,8 @@ async function handle(req: Request) {
   const body = parseObject(await readLimitedBody(req.body, 1_048_576));
   if (req.method === 'POST' && action === 'transcript') {
     const transcript = body.transcript as Segment[];
+    const verifiedSpeakerRoles = body.verifiedSpeakerRoles ?? false;
+    if (typeof verifiedSpeakerRoles !== 'boolean') throw new ApiError(400, 'Invalid speaker verification.');
     const offset = body.calibrationSeconds ?? 0;
     if (typeof offset !== 'number' || !Number.isFinite(offset) || offset < 0 || offset > 120) throw new ApiError(400, 'Invalid consultation start.');
     const samples = (body.voiceSamples ?? []) as VoiceSample[];
@@ -133,13 +135,16 @@ async function handle(req: Request) {
       !line || line.id !== index + 1 || !Number.isInteger(line.speaker) ||
       !Number.isFinite(line.start) || !Number.isFinite(line.end) || line.start < 0 || line.end < line.start ||
       line.end > maxSeconds + 1 || (index > 0 && line.start < transcript[index - 1].start) ||
-      typeof line.text !== 'string' || !line.text.trim() || line.text.length > 4000)) throw new ApiError(400, 'Invalid transcript.');
-    if (session.transcript !== null) throw new ApiError(409, 'Transcript already saved.');
-    const consultation = offset > 0 ? consultationOnly(transcript, samples, offset) : {
-      transcript: transcript.map(({ id, speaker, start, end, text }) => ({ id, speaker, start, end, text })), review: defaultReview(transcript, samples),
+      typeof line.text !== 'string' || !line.text.trim() || line.text.length > 4000 ||
+      (line.requiresReview !== undefined && typeof line.requiresReview !== 'boolean'))) throw new ApiError(400, 'Invalid transcript.');
+    if (session.transcript !== null && (!Array.isArray(session.transcript) || session.transcript.length > 0)) throw new ApiError(409, 'Transcript already saved.');
+    const cleanTranscript = transcript.map(({ id, speaker, start, end, text, requiresReview }) => ({ id, speaker, start, end, text,
+      ...(requiresReview === true ? { requiresReview: true } : {}) }));
+    const consultation = offset > 0 || verifiedSpeakerRoles ? consultationOnly(cleanTranscript, samples, offset, verifiedSpeakerRoles) : {
+      transcript: cleanTranscript, review: defaultReview(cleanTranscript, samples),
     };
     const result = await prisma.homeopathySession.updateMany({
-      where: { ...where, transcript: { equals: Prisma.DbNull }, audio: { not: null } },
+      where: { ...where, approvedAt: null, OR: [{ transcript: { equals: Prisma.DbNull } }, { transcript: { equals: [] } }], audio: { not: null } },
       data: { ...consultation, revision: { increment: 1 } },
     });
     if (!result.count) throw new ApiError(409, 'Save the recording before the transcript.');
@@ -151,9 +156,11 @@ async function handle(req: Request) {
   if (!Array.isArray(review) || review.length !== transcript.length || review.some((line, i) =>
     !line || line.id !== transcript[i].id || !roles.includes(line.speaker) ||
     (line.correction !== null && (typeof line.correction !== 'string' || !line.correction.trim() || line.correction.length > 4000)) ||
-    (line.section !== null && (!Number.isInteger(line.section) || line.section < 0 || line.section >= sections.length))
+    (line.section !== null && (!Number.isInteger(line.section) || line.section < 0 || line.section >= sections.length)) ||
+    (line.textConfirmed !== undefined && typeof line.textConfirmed !== 'boolean')
   )) throw new ApiError(400, 'Invalid case history review.');
-  const cleanReview = review.map(({ id, speaker, correction, section }) => ({ id, speaker, correction, section }));
+  const cleanReview = review.map(({ id, speaker, correction, section, textConfirmed }) => ({ id, speaker, correction, section,
+    ...(textConfirmed !== undefined ? { textConfirmed } : {}) }));
   if (req.method === 'POST' && action === 'draft') {
     await consumeLimit(`homeopathy-draft:${scope.doctorId}`, 12, 3_600_000);
     try {
@@ -188,6 +195,9 @@ async function handle(req: Request) {
     if (approving && (!cleanReview.some((line) => line.section !== null) ||
       cleanReview.some((line) => line.section !== null && line.speaker === 'Unconfirmed'))) {
       throw new ApiError(400, 'Keep at least one passage and confirm the speaker on each included passage.');
+    }
+    if (approving && cleanReview.some((line, index) => line.section !== null && transcript[index].requiresReview && line.textConfirmed !== true)) {
+      throw new ApiError(400, 'Check highlighted wording against the recording before approving.');
     }
     const result = await prisma.homeopathySession.updateMany({
       where: { ...where, revision: body.revision as number, approvedAt: null },

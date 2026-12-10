@@ -1,0 +1,209 @@
+{
+  "references_sha256": "445adfc592ad48b27ca7b1777df66ca5d37023171a1d6bda51e47c24b317c4f4",
+  "sources": [
+    {
+      "id": "hi_in-0",
+      "dataset": "google/fleurs",
+      "split": "validation",
+      "row_idx": 0,
+      "source": "https://huggingface.co/datasets/google/fleurs",
+      "license": "CC-BY-4.0",
+      "description": "Recorded human read speech; not spontaneous conversation",
+      "audio_sha256": "f4d6af8b82059b9695bf10d8dfa66288b02efdfa8b8199d5deeb75968b9c9028"
+    },
+    {
+      "id": "hi_in-2",
+      "dataset": "google/fleurs",
+      "split": "validation",
+      "row_idx": 2,
+      "source": "https://huggingface.co/datasets/google/fleurs",
+      "license": "CC-BY-4.0",
+      "description": "Recorded human read speech; not spontaneous conversation",
+      "audio_sha256": "cea842a8ad1cf30d31d0e3f10ad116084f1b5d70bdd0391ba5845d35cd731649"
+    },
+    {
+      "id": "en_us-0",
+      "dataset": "google/fleurs",
+      "split": "validation",
+      "row_idx": 0,
+      "source": "https://huggingface.co/datasets/google/fleurs",
+      "license": "CC-BY-4.0",
+      "description": "Recorded human read speech; not spontaneous conversation",
+      "audio_sha256": "2aa36d461b9de2ee8bab4cfc489f1c7a80cae32dfc894e8fdac371faaf7f234f"
+    },
+    {
+      "id": "en_us-1",
+      "dataset": "google/fleurs",
+      "split": "validation",
+      "row_idx": 1,
+      "source": "https://huggingface.co/datasets/google/fleurs",
+      "license": "CC-BY-4.0",
+      "description": "Recorded human read speech; not spontaneous conversation",
+      "audio_sha256": "0519d7c19b73f0e02035a3f174e92ec229b4d57b002871532e426cbe9cc3c318"
+    },
+    {
+      "id": "mucs-0",
+      "dataset": "dianavdavidson/MUCS-Hinglish",
+      "split": "test",
+      "row_idx": 0,
+      "source": "https://www.openslr.org/104/",
+      "license": "CC-BY-SA-4.0 (original MUCS; mirror declares CC-BY-4.0)",
+      "description": "Recorded human instructional lecture; not a clinical conversation",
+      "audio_sha256": "a5c06d1063825a37962386d9bab8016060768f78296f149d93376699b51fb24f"
+    },
+    {
+      "id": "mucs-2",
+      "dataset": "dianavdavidson/MUCS-Hinglish",
+      "split": "test",
+      "row_idx": 2,
+      "source": "https://www.openslr.org/104/",
+      "license": "CC-BY-SA-4.0 (original MUCS; mirror declares CC-BY-4.0)",
+      "description": "Recorded human instructional lecture; not a clinical conversation",
+      "audio_sha256": "6144b783786228cd5cff6b290996877a81287ef85aff8ff642bfc4ccf6b0d5f5"
+    },
+    {
+      "id": "mucs-6",
+      "dataset": "dianavdavidson/MUCS-Hinglish",
+      "split": "test",
+      "row_idx": 6,
+      "source": "https://www.openslr.org/104/",
+      "license": "CC-BY-SA-4.0 (original MUCS; mirror declares CC-BY-4.0)",
+      "description": "Recorded human instructional lecture; not a clinical conversation",
+      "audio_sha256": "a326f68bfea6f40daec8252a9ed60adbff7377d44ff04ddd9e28365e561f274b"
+    }
+  ],
+  "cases": [
+    {
+      "id": "hi_in-0",
+      "audio": "hi_in-0.wav",
+      "kind": "natural",
+      "language": "hi_in",
+      "source": "https://huggingface.co/datasets/google/fleurs",
+      "license": "CC-BY-4.0",
+      "gender": 1,
+      "audio_sha256": "f4d6af8b82059b9695bf10d8dfa66288b02efdfa8b8199d5deeb75968b9c9028"
+    },
+    {
+      "id": "hi_in-2",
+      "audio": "hi_in-2.wav",
+      "kind": "natural",
+      "language": "hi_in",
+      "source": "https://huggingface.co/datasets/google/fleurs",
+      "license": "CC-BY-4.0",
+      "gender": 0,
+      "audio_sha256": "cea842a8ad1cf30d31d0e3f10ad116084f1b5d70bdd0391ba5845d35cd731649"
+    },
+    {
+      "id": "en_us-0",
+      "audio": "en_us-0.wav",
+      "kind": "natural",
+      "language": "en_us",
+      "source": "https://huggingface.co/datasets/google/fleurs",
+      "license": "CC-BY-4.0",
+      "gender": 0,
+      "audio_sha256": "2aa36d461b9de2ee8bab4cfc489f1c7a80cae32dfc894e8fdac371faaf7f234f"
+    },
+    {
+      "id": "en_us-1",
+      "audio": "en_us-1.wav",
+      "kind": "natural",
+      "language": "en_us",
+      "source": "https://huggingface.co/datasets/google/fleurs",
+      "license": "CC-BY-4.0",
+      "gender": 1,
+      "audio_sha256": "0519d7c19b73f0e02035a3f174e92ec229b4d57b002871532e426cbe9cc3c318"
+    },
+    {
+      "id": "mucs-0",
+      "audio": "mucs-0.wav",
+      "kind": "natural",
+      "language": "hi-en",
+      "source": "https://www.openslr.org/104/",
+      "license": "CC-BY-SA-4.0 (original MUCS; mirror declares CC-BY-4.0)",
+      "gender": "not annotated",
+      "audio_sha256": "a5c06d1063825a37962386d9bab8016060768f78296f149d93376699b51fb24f"
+    },
+    {
+      "id": "mucs-2",
+      "audio": "mucs-2.wav",
+      "kind": "natural",
+      "language": "hi-en",
+      "source": "https://www.openslr.org/104/",
+      "license": "CC-BY-SA-4.0 (original MUCS; mirror declares CC-BY-4.0)",
+      "gender": "not annotated",
+      "audio_sha256": "6144b783786228cd5cff6b290996877a81287ef85aff8ff642bfc4ccf6b0d5f5"
+    },
+    {
+      "id": "mucs-6",
+      "audio": "mucs-6.wav",
+      "kind": "natural",
+      "language": "hi-en",
+      "source": "https://www.openslr.org/104/",
+      "license": "CC-BY-SA-4.0 (original MUCS; mirror declares CC-BY-4.0)",
+      "gender": "not annotated",
+      "audio_sha256": "a326f68bfea6f40daec8252a9ed60adbff7377d44ff04ddd9e28365e561f274b"
+    },
+    {
+      "id": "homeopathy-rehearsal",
+      "audio": "../../fixtures/homeopathy-rehearsal.wav",
+      "kind": "synthetic",
+      "language": "hi-en",
+      "source": "scripts/generate-homeopathy-rehearsal.py",
+      "license": "project fictional fixture",
+      "audio_sha256": "2c3c6eaa7dc4f06e9e10a7ec537a6ecdb7cd27125b3df954ad7995c560922de5"
+    },
+    {
+      "id": "homeopathy-kabir",
+      "audio": "../../fixtures/homeopathy-kabir.wav",
+      "kind": "synthetic",
+      "language": "hi-en",
+      "source": "scripts/generate-homeopathy-rehearsal.py",
+      "license": "project fictional fixture",
+      "audio_sha256": "ff36b4a6186f4336c37ec2c5590b78af9e05f89193d3dab9151420f20b304465"
+    },
+    {
+      "id": "homeopathy-maya",
+      "audio": "../../fixtures/homeopathy-maya.wav",
+      "kind": "synthetic",
+      "language": "hi-en",
+      "source": "scripts/generate-homeopathy-rehearsal.py",
+      "license": "project fictional fixture",
+      "audio_sha256": "e28b1fa24a655ff9db49ae118e6a7588631140790071cc0f1567d0b9c201bac2"
+    },
+    {
+      "id": "quiet-maya",
+      "audio": "quiet-maya.wav",
+      "kind": "synthetic-control",
+      "language": "hi-en",
+      "source": "homeopathy-maya",
+      "transformation": "gain -20 dB",
+      "audio_sha256": "18dbcef048648271d98f161caaca08b7060156e26457b3ecee1476a4380aa50b"
+    },
+    {
+      "id": "noise-kabir",
+      "audio": "noise-kabir.wav",
+      "kind": "synthetic-control",
+      "language": "hi-en",
+      "source": "homeopathy-kabir",
+      "transformation": "seed 20261210 white noise at 10 dB whole-file SNR",
+      "audio_sha256": "51b4e07cc25e488f5c10373320c35e772592d423d5e914580e9bfac9f000d6d6"
+    },
+    {
+      "id": "same-speaker",
+      "audio": "same-speaker.wav",
+      "kind": "synthetic-control",
+      "language": "hi-en",
+      "source": "homeopathy-rehearsal",
+      "transformation": "concatenate Doctor-only original PCM segments with 250ms silence",
+      "audio_sha256": "e68f6142bfb985365e09607fab05ffe2ded42521276b0cb9b89eea0e77e25451"
+    },
+    {
+      "id": "silence",
+      "audio": "silence.wav",
+      "kind": "synthetic-control",
+      "source": "generated zeros",
+      "language": "none",
+      "audio_sha256": "190415015d40eef0cd797e1b59ffe00846b01873050b12d44b3a216de3faa2a9"
+    }
+  ]
+}

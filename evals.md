@@ -2,6 +2,43 @@
 
 Use the disposable Homeopathy database and the bundled fictional dialogue. For local services, follow [Homeopathy setup](docs/HOMEOPATHY_DEMO.md). The tests do not connect to a clinic database or use a real consultation.
 
+## 10 December speech quality upgrade
+
+See [the complete audio-only comparison and independent review record](docs/HOMEOPATHY_SPEECH_EVALUATION.md). The recognizer now compares real acoustic enrollment samples and runs a local Qwen3-ASR INT8 passage-quality pass after Finish. Live text is provisional. Similar, weak or mixed voices remain Unconfirmed; setup audio stays outside the saved consultation.
+
+The paired 14-case development evaluation measured natural WER 42.2% → 22.3% and synthetic consultation WER 23.6% → 9.45%, under the documented script conventions. Punctuation also improved. The selected pipeline uses Qwen on bounded passages and retries unrelated-script passages with local Whisper; every recovery requires review. Noise still produced a negation error; recognized negation/digit disagreements and unexpected scripts also highlight wording that requires audio-review acknowledgment before approval. This is a targeted check, not a guarantee against every transcription error.
+
+The fixed recovery policy was also checked on eight fresh, preselected public clips (55.060 seconds): read speech had 11/74 word errors and mixed lectures 28/52, unchanged with recovery because no passage triggered it. These results do not establish reliable spontaneous clinical recognition. Neither those clips nor the original 14 are presentation-microphone recordings.
+
+### Microphone and playback checks
+
+Unit checks cover resampling at 16/44.1/48 kHz, gain/clipping and timing. Chrome checks cover file-backed capture, input selection, preview, pause/resume, simulated USB removal and saved-recording retry. Byte equality verifies that the stored consultation sound is preserved. Windows currently reports the internal Realtek microphone array and speakers as available; listed Bluetooth headsets report Unknown. That enumeration recorded no audio and does not verify an external microphone, room sound or speaker playback quality.
+
+### Ponytail audit for this upgrade
+
+The implementation reuses the existing capture worklet, session schema, review screen and installed ASR library. Enrolled voice embeddings replace the heavyweight live NeMo diarizer. Alternate recognition loads lazily and only retries a bounded problematic passage; failed recovery retains primary words and the review flag. Whole-model replacements and unconditional VAD merging were rejected after measured regressions. Final decoding and turn tracking exclude setup words while preserving their acoustic enrollment windows.
+
+Independent review recomputed the development metrics and checked audio/reference/model hashes, role labeling, source-time bounds, sample removal, review-flag persistence and failure recovery. Its acceptance is qualified for a reviewed local demo. Natural mixed speech, deliberate voice disguise, simultaneous overlap and the actual presentation hardware still need direct validation.
+
+The actual enrollment/matching path correctly assigned all 33 pairwise queries from four held-out LibriSpeech narrators, reusing 11 unique query windows. Four same-person controls were rejected. Hindi lecture-group results were more conservative and are reported separately. These are not physical-microphone or spontaneous-clinical accuracy claims.
+
+Additional regression gates:
+
+| Check | Required outcome |
+|---|---|
+| Acoustic enrollment | Compare the two actual sample signals before consultation; warn on weak or similar voices. Re-recording restarts setup cleanly. |
+| One sample then Skip | Discard partial enrollment state; consultation finalization and retry remain valid. |
+| Wording review | Keep raw words; persist the review flag; block approval of flagged included wording until acknowledged. Editing corrected wording resets acknowledgment. |
+| Quality-pass failure | Keep captured WAV recoverable and require Retry rather than saving a falsely finalized draft. |
+| Sound preservation | A consultation WAV has the same SHA-256 before recognition retry and after saved replay. Enrollment/final ASR must not mutate input PCM. |
+| Passage segmentation | Preserve contiguous audio coverage, protect calibration cuts, keep tiny fragments in context, and leave known multi-track passages Unconfirmed. |
+
+Run `./scripts/start-homeopathy-demo.ps1 -Restart` after updating code so existing processes do not serve an older UI or recognizer. The final runtime/browser checks passed; exact timings, assigned-role coverage, candidate failures and physical-hardware limits are recorded in the linked report. Three separate synthetic consultations scored 14/185 word edits (7.57% WER), with 79.0% fixed-role coverage and 100% precision among assigned frames. Setup audio was excluded before final recognition and from saved replay. This does not establish natural clinical or overlapping-speech accuracy.
+
+## Demo handoff check — 10 December
+
+The frozen build passed all 92 isolated cross-module HTTP checks, covering roles, tenant boundaries, patient access, persistence, dispensing, invoices, payment replay, exports and enquiries. The runner required TEST_BASE_URL=http://127.0.0.1:3141 on this Windows host. The running Homeopathy check passed access, replay, transcript and approval checks, then encountered the expected duplicate-check-in rejection because the demonstration patient was already waiting; that existing check-in was preserved. Earlier complete Homeopathy handoff and all five demo login checks passed on this same implementation. Final scoped ESLint passed.
+
 ## Automated run
 
 Run in PowerShell from the repository root. Wait for Calmed on port 3000 and the speech service on port 8000 before starting. Run the Chrome and speech checks in sequence because the speech service accepts one session at a time.

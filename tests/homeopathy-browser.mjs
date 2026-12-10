@@ -152,6 +152,7 @@ try {
     await click('Close example');
   }
   await pickPatient('jeevandeep-demo-patient-1');
+  console.log('Chrome passed the combined workspace, responsive layout and three distinct examples.');
   await evaluate(`[...document.querySelectorAll('summary')].find(s => s.innerText.trim() === 'Microphone settings').click()`);
   await click('Check microphone');
   await until(`document.querySelector('audio[aria-label="Microphone check playback"]')?.duration >= 7.5`);
@@ -166,11 +167,46 @@ try {
   await until(`document.querySelector('audio[aria-label="Microphone check playback"]')?.duration >= 7.5`);
   assert.equal(await evaluate('window.usbTrack.readyState'), 'ended');
   if (process.env.HOMEOPATHY_BROWSER_RECORD === 'true') {
+    await evaluate(`(() => {
+      const NativeSocket = window.WebSocket;
+      window.WebSocket = class extends NativeSocket {
+        constructor(...args) { super(...args); window.lastSpeechSocket = this; }
+      };
+    })()`);
     await click('Start recording');
     await until(`document.body.innerText.includes('Cancel voice setup')`);
     await click('Cancel voice setup');
     await until(`document.body.innerText.includes('Voice setup ended. No consultation was saved.')`);
     assert.equal(await evaluate('window.usbTrack.readyState'), 'ended');
+    // Discarding one registered sample must remain a valid no-enrollment session.
+    await click('Start recording');
+    await click('Sample doctor voice');
+    await sleep(4100);
+    await click('Save doctor sample');
+    await click('Skip voice samples');
+    await click('Begin consultation');
+    await sleep(4000);
+    await evaluate('window.lastSpeechSocket.close()');
+    await until(`document.body.innerText.includes('Speech service disconnected')`);
+    await click('Finish');
+    await until(`document.body.innerText.includes('Retry transcription')`);
+    await evaluate(`(async () => {
+      const source = document.querySelector('audio[aria-label="Consultation recording"]').src;
+      const bytes = await (await fetch(source)).arrayBuffer();
+      window.recoverableAudioHash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].join(',');
+    })()`);
+    await click('Retry transcription');
+    await until(`document.body.innerText.includes('Recording saved.')`, 240000);
+    assert.equal(await evaluate(`(async () => {
+      const source = document.querySelector('audio[aria-label="Consultation recording"]').src;
+      const bytes = await (await fetch(source)).arrayBuffer();
+      return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].join(',') === window.recoverableAudioHash;
+    })()`), true, 'Saved consultation WAV changed during recognition retry.');
+    await evaluate('window.confirm = () => true');
+    await evaluate(`[...document.querySelectorAll('summary')].find(s => s.innerText.trim() === 'Previous sessions').parentElement.open = true`);
+    await click('Delete demo session');
+    await until(`document.body.innerText.includes('Demo session deleted.')`);
+    console.log('Chrome passed one sample then Skip, disconnect retry, and byte-identical saved playback.');
     await click('Start recording');
     await until(`document.body.innerText.includes('Sample doctor voice')`);
     await click('Sample doctor voice');
@@ -188,11 +224,11 @@ try {
     await click('Resume');
     await sleep(8500);
     await evaluate('setUsbPresent(false)');
-    await until(`document.body.innerText.includes('Microphone disconnected. Review the audio captured so far.')`, 180000);
+    await until(`document.body.innerText.includes('Microphone disconnected. Review the audio captured so far.')`, 240000);
     await until(`document.querySelector('audio[aria-label="Consultation recording"]')?.duration >= 7.5`);
     // Delete the fixture session without stopping on the browser confirm dialog.
     await evaluate('window.confirm = () => true');
-    await evaluate(`[...document.querySelectorAll('summary')].find(s => s.innerText.trim() === 'Previous sessions').click()`);
+    await evaluate(`[...document.querySelectorAll('summary')].find(s => s.innerText.trim() === 'Previous sessions').parentElement.open = true`);
     await click('Delete demo session');
     await until(`document.body.innerText.includes('Demo session deleted.')`);
   } else {

@@ -8,9 +8,9 @@ export const sections = [
 ] as const;
 export const roles = ['Unconfirmed', 'Doctor', 'Patient'] as const;
 export type SpeakerRole = typeof roles[number];
-export type Segment = { id: number; speaker: number; start: number; end: number; text: string };
+export type Segment = { id: number; speaker: number; start: number; end: number; text: string; requiresReview?: boolean };
 export type VoiceSample = { role: 'Doctor' | 'Patient'; start: number; end: number };
-export type ReviewLine = { id: number; speaker: SpeakerRole; correction: string | null; section: number | null };
+export type ReviewLine = { id: number; speaker: SpeakerRole; correction: string | null; section: number | null; textConfirmed?: boolean };
 export type SavedSession = {
   id: string; transcript: Segment[] | null; review: ReviewLine[] | null;
   approvedAt: string | null; createdAt: string; revision: number; hasAudio: boolean;
@@ -25,12 +25,13 @@ export function timestamp(value: unknown) {
 export function snapshot(lines: unknown[]): Segment[] {
   const segments: Segment[] = [];
   for (const entry of lines) {
-    const line = entry as { speaker?: number; text?: string; start?: unknown; end?: unknown } | null;
+    const line = entry as { speaker?: number; text?: string; start?: unknown; end?: unknown; requiresReview?: boolean } | null;
     if (!line || typeof line.text !== 'string' || !line.text.trim() || line.speaker === -2) continue;
     const start = timestamp(line.start);
     const end = timestamp(line.end);
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start) continue;
-    segments.push({ id: segments.length + 1, speaker: Number.isInteger(line.speaker) ? line.speaker! : -1, start, end, text: line.text });
+    segments.push({ id: segments.length + 1, speaker: Number.isInteger(line.speaker) ? line.speaker! : -1, start, end, text: line.text,
+      ...(line.requiresReview === true ? { requiresReview: true } : {}) });
   }
   return segments;
 }
@@ -59,19 +60,20 @@ export function matchVoiceSamples(segments: Segment[], samples: VoiceSample[]) {
   return new Map(matches);
 }
 
-export function defaultReview(segments: Segment[], samples: VoiceSample[] = []): ReviewLine[] {
-  const labels = matchVoiceSamples(segments, samples);
+export function defaultReview(segments: Segment[], samples: VoiceSample[] = [], verifiedSpeakerRoles = false): ReviewLine[] {
+  const labels = verifiedSpeakerRoles ? new Map<number, 'Doctor' | 'Patient'>([[1, 'Doctor'], [2, 'Patient']]) : matchVoiceSamples(segments, samples);
   return segments.map((line) => {
     const sampleOnly = samples.some((sample) => overlap(sample, line) >= 0.85 * Math.max(line.end - line.start, 0.1));
     return {
       id: line.id, speaker: labels.get(line.speaker) ?? 'Unconfirmed',
       correction: null, section: sampleOnly ? null : sections.length - 1,
+      ...(line.requiresReview ? { textConfirmed: false } : {}),
     };
   });
 }
 
-export function consultationOnly(segments: Segment[], samples: VoiceSample[], startsAt: number) {
-  const review = defaultReview(segments, samples);
+export function consultationOnly(segments: Segment[], samples: VoiceSample[], startsAt: number, verifiedSpeakerRoles = false) {
+  const review = defaultReview(segments, samples, verifiedSpeakerRoles);
   const kept = segments.map((segment, index) => ({ segment, review: review[index] }))
     .filter(({ segment }) => segment.start >= startsAt);
   return {

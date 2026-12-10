@@ -1,0 +1,416 @@
+{
+  "hi_in-0": {
+    "text": "मेजरकेन खाना, भूमध्य सागर में समान क्षेत्रों की तरह, रोटी, सब्जियों और मांस (विशेष रूप से सूअर का मांस) पर आधारित है, और जैतून के तेल का उपयोग करता है।",
+    "alternatives": [
+      "majorcan khana, bhoomadhya sagar mein saman kshetron ki tarah, roti, sabziyon aur maans (vishesh roop se sooar ka maans) par aadharit hai, aur jaitoon ke tel ka upyog karta hai."
+    ]
+  },
+  "hi_in-2": {
+    "text": "आर्मंड वर्सास ने कहा, मैंने अपनी बहन और उसकी दोस्त को खो दिया, और रास्ते में व्हीलचेयर में दो दिव्यांग लोग थे, और लोग उनपर उछल रहे थे और उन्हें धक्का दे रहे थे”।",
+    "alternatives": [
+      "armand versas ne kaha, maine apni behan aur uski dost ko kho diya, aur raste mein wheelchair mein do divyang log the, aur log unpar uchhal rahe the aur unhein dhakka de rahe the."
+    ]
+  },
+  "en_us-0": {
+    "text": "When you call someone who is thousands of miles away, you are using a satellite."
+  },
+  "en_us-1": {
+    "text": "Now widely available throughout the archipelago, Javanese cuisine features an array of simply seasoned dishes, the predominant flavorings the Javanese favor being peanuts, chillies, sugar (especially Javanese coconut sugar) and various aromatic spices."
+  },
+  "mucs-0": {
+    "text": "लिबर ऑफिस impress में एक प्रस्तुति document बनाना और बुनियादी formatting के इस spoken tutorial में आपका स्वागत है",
+    "alternatives": [
+      "liber office impress mein ek prastuti document banana aur buniyadi formatting ke is spoken tutorial mein aapka swagat hai"
+    ]
+  },
+  "mucs-2": {
+    "text": "यहाँ हम अपने ऑपरेटिंग सिस्टम के रूप में gnu/linux और लिबरऑफिस वर्जन 334 का उपयोग कर रहे हैं",
+    "alternatives": [
+      "yahan hum apne operating system ke roop mein gnu/linux aur libreoffice version 334 ka upyog kar rahe hain"
+    ]
+  },
+  "mucs-6": {
+    "text": "जैसे कि आप देख सकते हैं workspace में 5 tabs हैं जिन्हें view buttons कहते हैं",
+    "alternatives": [
+      "jaise ki aap dekh sakte hain workspace mein 5 tabs hain jinhein view buttons kehte hain"
+    ]
+  },
+  "homeopathy-rehearsal": {
+    "text": "एक मिनट, let me check the microphone. What brought you in today? आप जैसे normally बोलते हैं, वैसे ही बताइए। पिछले तीन हफ़्तों से सुबह बहुत थकान रहती है। I don't feel dizzy, but it takes me a while to get going. क्या आपका daily routine बदला है? काम से देर से घर आता हूँ, और lunch अक्सर desk पर ही करता हूँ। What goes through your mind when work piles up? मुझे डर लगता है कि मैं सबको निराश कर रहा हूँ। Sunday night को यह feeling ज़्यादा होती है। और आपकी नींद कैसी रही है? I woke up twice last night, एक बार दो बजे और फिर चार बजे।",
+    "alternatives": [
+      "ek minute, let me check the microphone. What brought you in today? aap jaise normally bolte hain, vaise hi bataiye. pichhle teen hafton se subah bahut thakaan rehti hai. I don't feel dizzy, but it takes me a while to get going. kya aapka daily routine badla hai? kaam se der se ghar aata hoon, aur lunch aksar desk par hi karta hoon. What goes through your mind when work piles up? mujhe dar lagta hai ki main sabko nirash kar raha hoon. Sunday night ko yeh feeling zyada hoti hai. aur aapki neend kaisi rahi hai? I woke up twice last night, ek baar do baje aur phir chaar baje."
+    ],
+    "segments": [
+      {
+        "id": 1,
+        "speaker": 1,
+        "section": null,
+        "start": 0.0,
+        "end": 3.816,
+        "text": "एक मिनट, let me check the microphone.",
+        "role": "Doctor"
+      },
+      {
+        "id": 2,
+        "speaker": 1,
+        "section": 0,
+        "start": 4.066,
+        "end": 10.978,
+        "text": "What brought you in today? आप जैसे normally बोलते हैं, वैसे ही बताइए।",
+        "role": "Doctor"
+      },
+      {
+        "id": 3,
+        "speaker": 2,
+        "section": 0,
+        "start": 11.228,
+        "end": 21.02,
+        "text": "पिछले तीन हफ़्तों से सुबह बहुत थकान रहती है। I don't feel dizzy, but it takes me a while to get going.",
+        "role": "Patient"
+      },
+      {
+        "id": 4,
+        "speaker": 1,
+        "section": 1,
+        "start": 21.08,
+        "end": 24.32,
+        "text": "क्या आपका daily routine बदला है?",
+        "role": "Doctor"
+      },
+      {
+        "id": 5,
+        "speaker": 2,
+        "section": 1,
+        "start": 24.57,
+        "end": 30.138,
+        "text": "काम से देर से घर आता हूँ, और lunch अक्सर desk पर ही करता हूँ।",
+        "role": "Patient"
+      },
+      {
+        "id": 6,
+        "speaker": 1,
+        "section": 2,
+        "start": 30.388,
+        "end": 34.084,
+        "text": "What goes through your mind when work piles up?",
+        "role": "Doctor"
+      },
+      {
+        "id": 7,
+        "speaker": 2,
+        "section": 2,
+        "start": 34.144,
+        "end": 42.88,
+        "text": "मुझे डर लगता है कि मैं सबको निराश कर रहा हूँ। Sunday night को यह feeling ज़्यादा होती है।",
+        "role": "Patient"
+      },
+      {
+        "id": 8,
+        "speaker": 1,
+        "section": 3,
+        "start": 43.13,
+        "end": 46.13,
+        "text": "और आपकी नींद कैसी रही है?",
+        "role": "Doctor"
+      },
+      {
+        "id": 9,
+        "speaker": 2,
+        "section": 3,
+        "start": 46.38,
+        "end": 52.212,
+        "text": "I woke up twice last night, एक बार दो बजे और फिर चार बजे।",
+        "role": "Patient"
+      }
+    ]
+  },
+  "homeopathy-kabir": {
+    "text": "कबीर, पिछली मुलाक़ात के बाद आपको कैसा लगा? अब मुझे सुबह सिर दर्द नहीं होता, but by evening I still feel tired. Has anything changed in your day since you last came in? अब मैं काम के बीच थोड़ा टहलता हूँ। I also take a proper lunch break. और पिछले हफ़्ते आपकी नींद कैसी थी? चार रात मैं आराम से सोया। On Friday I woke up once at five.",
+    "alternatives": [
+      "kabir, pichhli mulaqat ke baad aapko kaisa laga? ab mujhe subah sir dard nahi hota, but by evening I still feel tired. Has anything changed in your day since you last came in? ab main kaam ke beech thoda tehelta hoon. I also take a proper lunch break. aur pichhle hafte aapki neend kaisi thi? chaar raat main aaram se soya. On Friday I woke up once at five."
+    ],
+    "segments": [
+      {
+        "id": 1,
+        "speaker": 1,
+        "section": 0,
+        "start": 0.0,
+        "end": 4.944,
+        "text": "कबीर, पिछली मुलाक़ात के बाद आपको कैसा लगा?",
+        "role": "Doctor"
+      },
+      {
+        "id": 2,
+        "speaker": 2,
+        "section": 0,
+        "start": 5.194,
+        "end": 11.338,
+        "text": "अब मुझे सुबह सिर दर्द नहीं होता, but by evening I still feel tired.",
+        "role": "Patient"
+      },
+      {
+        "id": 3,
+        "speaker": 1,
+        "section": 1,
+        "start": 11.588,
+        "end": 15.74,
+        "text": "Has anything changed in your day since you last came in?",
+        "role": "Doctor"
+      },
+      {
+        "id": 4,
+        "speaker": 2,
+        "section": 1,
+        "start": 15.8,
+        "end": 22.712,
+        "text": "अब मैं काम के बीच थोड़ा टहलता हूँ। I also take a proper lunch break.",
+        "role": "Patient"
+      },
+      {
+        "id": 5,
+        "speaker": 1,
+        "section": 3,
+        "start": 22.962,
+        "end": 26.826,
+        "text": "और पिछले हफ़्ते आपकी नींद कैसी थी?",
+        "role": "Doctor"
+      },
+      {
+        "id": 6,
+        "speaker": 2,
+        "section": 3,
+        "start": 27.076,
+        "end": 33.82,
+        "text": "चार रात मैं आराम से सोया। On Friday I woke up once at five.",
+        "role": "Patient"
+      }
+    ]
+  },
+  "homeopathy-maya": {
+    "text": "माया, आज आप किस बारे में बात करना चाहेंगी? I get tense before meetings. पेट में हल्की बेचैनी होती है, लेकिन दर्द नहीं होता। What do you notice when the meeting is over? सब शांत होते ही मुझे राहत मिलती है। Then I can focus on my work again. घर पहुँचने पर क्या करना अच्छा लगता है? मैं बहन को फ़ोन करती हूँ और थोड़ी देर बगीचे में बैठती हूँ। It helps me unwind.",
+    "alternatives": [
+      "maya, aaj aap kis baare mein baat karna chahengi? I get tense before meetings. pet mein halki bechaini hoti hai, lekin dard nahi hota. What do you notice when the meeting is over? sab shaant hote hi mujhe rahat milti hai. Then I can focus on my work again. ghar pahunchne par kya karna achha lagta hai? main behan ko phone karti hoon aur thodi der bagiche mein baithti hoon. It helps me unwind."
+    ],
+    "segments": [
+      {
+        "id": 1,
+        "speaker": 1,
+        "section": 0,
+        "start": 0.0,
+        "end": 4.248,
+        "text": "माया, आज आप किस बारे में बात करना चाहेंगी?",
+        "role": "Doctor"
+      },
+      {
+        "id": 2,
+        "speaker": 2,
+        "section": 0,
+        "start": 4.498,
+        "end": 12.106,
+        "text": "I get tense before meetings. पेट में हल्की बेचैनी होती है, लेकिन दर्द नहीं होता।",
+        "role": "Patient"
+      },
+      {
+        "id": 3,
+        "speaker": 1,
+        "section": 2,
+        "start": 12.356,
+        "end": 16.1,
+        "text": "What do you notice when the meeting is over?",
+        "role": "Doctor"
+      },
+      {
+        "id": 4,
+        "speaker": 2,
+        "section": 2,
+        "start": 16.16,
+        "end": 23.192,
+        "text": "सब शांत होते ही मुझे राहत मिलती है। Then I can focus on my work again.",
+        "role": "Patient"
+      },
+      {
+        "id": 5,
+        "speaker": 1,
+        "section": 1,
+        "start": 23.442,
+        "end": 27.594,
+        "text": "घर पहुँचने पर क्या करना अच्छा लगता है?",
+        "role": "Doctor"
+      },
+      {
+        "id": 6,
+        "speaker": 2,
+        "section": 1,
+        "start": 27.844,
+        "end": 36.196,
+        "text": "मैं बहन को फ़ोन करती हूँ और थोड़ी देर बगीचे में बैठती हूँ। It helps me unwind.",
+        "role": "Patient"
+      }
+    ]
+  },
+  "quiet-maya": {
+    "text": "माया, आज आप किस बारे में बात करना चाहेंगी? I get tense before meetings. पेट में हल्की बेचैनी होती है, लेकिन दर्द नहीं होता। What do you notice when the meeting is over? सब शांत होते ही मुझे राहत मिलती है। Then I can focus on my work again. घर पहुँचने पर क्या करना अच्छा लगता है? मैं बहन को फ़ोन करती हूँ और थोड़ी देर बगीचे में बैठती हूँ। It helps me unwind.",
+    "alternatives": [
+      "maya, aaj aap kis baare mein baat karna chahengi? I get tense before meetings. pet mein halki bechaini hoti hai, lekin dard nahi hota. What do you notice when the meeting is over? sab shaant hote hi mujhe rahat milti hai. Then I can focus on my work again. ghar pahunchne par kya karna achha lagta hai? main behan ko phone karti hoon aur thodi der bagiche mein baithti hoon. It helps me unwind."
+    ],
+    "segments": [
+      {
+        "id": 1,
+        "speaker": 1,
+        "section": 0,
+        "start": 0.0,
+        "end": 4.248,
+        "text": "माया, आज आप किस बारे में बात करना चाहेंगी?",
+        "role": "Doctor"
+      },
+      {
+        "id": 2,
+        "speaker": 2,
+        "section": 0,
+        "start": 4.498,
+        "end": 12.106,
+        "text": "I get tense before meetings. पेट में हल्की बेचैनी होती है, लेकिन दर्द नहीं होता।",
+        "role": "Patient"
+      },
+      {
+        "id": 3,
+        "speaker": 1,
+        "section": 2,
+        "start": 12.356,
+        "end": 16.1,
+        "text": "What do you notice when the meeting is over?",
+        "role": "Doctor"
+      },
+      {
+        "id": 4,
+        "speaker": 2,
+        "section": 2,
+        "start": 16.16,
+        "end": 23.192,
+        "text": "सब शांत होते ही मुझे राहत मिलती है। Then I can focus on my work again.",
+        "role": "Patient"
+      },
+      {
+        "id": 5,
+        "speaker": 1,
+        "section": 1,
+        "start": 23.442,
+        "end": 27.594,
+        "text": "घर पहुँचने पर क्या करना अच्छा लगता है?",
+        "role": "Doctor"
+      },
+      {
+        "id": 6,
+        "speaker": 2,
+        "section": 1,
+        "start": 27.844,
+        "end": 36.196,
+        "text": "मैं बहन को फ़ोन करती हूँ और थोड़ी देर बगीचे में बैठती हूँ। It helps me unwind.",
+        "role": "Patient"
+      }
+    ]
+  },
+  "noise-kabir": {
+    "text": "कबीर, पिछली मुलाक़ात के बाद आपको कैसा लगा? अब मुझे सुबह सिर दर्द नहीं होता, but by evening I still feel tired. Has anything changed in your day since you last came in? अब मैं काम के बीच थोड़ा टहलता हूँ। I also take a proper lunch break. और पिछले हफ़्ते आपकी नींद कैसी थी? चार रात मैं आराम से सोया। On Friday I woke up once at five.",
+    "alternatives": [
+      "kabir, pichhli mulaqat ke baad aapko kaisa laga? ab mujhe subah sir dard nahi hota, but by evening I still feel tired. Has anything changed in your day since you last came in? ab main kaam ke beech thoda tehelta hoon. I also take a proper lunch break. aur pichhle hafte aapki neend kaisi thi? chaar raat main aaram se soya. On Friday I woke up once at five."
+    ],
+    "segments": [
+      {
+        "id": 1,
+        "speaker": 1,
+        "section": 0,
+        "start": 0.0,
+        "end": 4.944,
+        "text": "कबीर, पिछली मुलाक़ात के बाद आपको कैसा लगा?",
+        "role": "Doctor"
+      },
+      {
+        "id": 2,
+        "speaker": 2,
+        "section": 0,
+        "start": 5.194,
+        "end": 11.338,
+        "text": "अब मुझे सुबह सिर दर्द नहीं होता, but by evening I still feel tired.",
+        "role": "Patient"
+      },
+      {
+        "id": 3,
+        "speaker": 1,
+        "section": 1,
+        "start": 11.588,
+        "end": 15.74,
+        "text": "Has anything changed in your day since you last came in?",
+        "role": "Doctor"
+      },
+      {
+        "id": 4,
+        "speaker": 2,
+        "section": 1,
+        "start": 15.8,
+        "end": 22.712,
+        "text": "अब मैं काम के बीच थोड़ा टहलता हूँ। I also take a proper lunch break.",
+        "role": "Patient"
+      },
+      {
+        "id": 5,
+        "speaker": 1,
+        "section": 3,
+        "start": 22.962,
+        "end": 26.826,
+        "text": "और पिछले हफ़्ते आपकी नींद कैसी थी?",
+        "role": "Doctor"
+      },
+      {
+        "id": 6,
+        "speaker": 2,
+        "section": 3,
+        "start": 27.076,
+        "end": 33.82,
+        "text": "चार रात मैं आराम से सोया। On Friday I woke up once at five.",
+        "role": "Patient"
+      }
+    ]
+  },
+  "same-speaker": {
+    "text": "एक मिनट, let me check the microphone. What brought you in today? आप जैसे normally बोलते हैं, वैसे ही बताइए। क्या आपका daily routine बदला है? What goes through your mind when work piles up? और आपकी नींद कैसी रही है?",
+    "alternatives": [
+      "ek minute, let me check the microphone. What brought you in today? aap jaise normally bolte hain, vaise hi bataiye. kya aapka daily routine badla hai? What goes through your mind when work piles up? aur aapki neend kaisi rahi hai?"
+    ],
+    "segments": [
+      {
+        "start": 0,
+        "end": 3.816,
+        "speaker": 1,
+        "role": "Doctor"
+      },
+      {
+        "start": 4.066,
+        "end": 10.978,
+        "speaker": 1,
+        "role": "Doctor"
+      },
+      {
+        "start": 11.228,
+        "end": 14.468,
+        "speaker": 1,
+        "role": "Doctor"
+      },
+      {
+        "start": 14.718,
+        "end": 18.414,
+        "speaker": 1,
+        "role": "Doctor"
+      },
+      {
+        "start": 18.664,
+        "end": 21.664,
+        "speaker": 1,
+        "role": "Doctor"
+      }
+    ]
+  },
+  "silence": {
+    "text": ""
+  }
+}

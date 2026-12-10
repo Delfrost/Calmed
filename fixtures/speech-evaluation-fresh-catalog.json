@@ -1,0 +1,95 @@
+{
+  "selection": "First unused even rows: FLEURS Hindi/English4,6; MUCS8,10,12,14. Selected before inference; no quality-based exclusions.",
+  "policy": "Frozen primary Qwen VAD plus unexpected-script >=0.8s recovery; not tuned on these clips.",
+  "references_sha256": "bff8642cb87b19c495508fdcf560fa8953a8606cff867d9285a88d55a12ed42c",
+  "clips": [
+    {
+      "id": "fresh-hi_in-4",
+      "dataset": "google/fleurs",
+      "config": "hi_in",
+      "split": "validation",
+      "row_idx": 4,
+      "source": "https://huggingface.co/datasets/google/fleurs",
+      "license": "CC-BY-4.0",
+      "duration": 13.62,
+      "audio_sha256": "85ffe6ae9784e51877eba4ac41e38d05e5edad0638b5d3dfbdd284d4e2c46575"
+    },
+    {
+      "id": "fresh-hi_in-6",
+      "dataset": "google/fleurs",
+      "config": "hi_in",
+      "split": "validation",
+      "row_idx": 6,
+      "source": "https://huggingface.co/datasets/google/fleurs",
+      "license": "CC-BY-4.0",
+      "duration": 9.48,
+      "audio_sha256": "69e3a2283bf93d605d90065bef82c7922a81a24002d92efbcd5de31de6f18d6f"
+    },
+    {
+      "id": "fresh-en_us-4",
+      "dataset": "google/fleurs",
+      "config": "en_us",
+      "split": "validation",
+      "row_idx": 4,
+      "source": "https://huggingface.co/datasets/google/fleurs",
+      "license": "CC-BY-4.0",
+      "duration": 4.92,
+      "audio_sha256": "ae4e1218f6cb2e9530ae7ae67a40e774a724f1ee474d5771a48a54597a275258"
+    },
+    {
+      "id": "fresh-en_us-6",
+      "dataset": "google/fleurs",
+      "config": "en_us",
+      "split": "validation",
+      "row_idx": 6,
+      "source": "https://huggingface.co/datasets/google/fleurs",
+      "license": "CC-BY-4.0",
+      "duration": 6.84,
+      "audio_sha256": "8f716a74c949b5c256236bf39e2fd428c75fef6ef3d08b345711a032ced556e0"
+    },
+    {
+      "id": "fresh-mucs-8",
+      "dataset": "dianavdavidson/MUCS-Hinglish",
+      "config": "default",
+      "split": "test",
+      "row_idx": 8,
+      "source": "https://www.openslr.org/104/",
+      "license": "CC-BY-SA-4.0",
+      "duration": 3.55,
+      "audio_sha256": "32430adc768e72f9206d3afdbebc20bed3f3f1b1ffd0e99738e9949305bd75d1"
+    },
+    {
+      "id": "fresh-mucs-10",
+      "dataset": "dianavdavidson/MUCS-Hinglish",
+      "config": "default",
+      "split": "test",
+      "row_idx": 10,
+      "source": "https://www.openslr.org/104/",
+      "license": "CC-BY-SA-4.0",
+      "duration": 7.55,
+      "audio_sha256": "1ad1298364d1b65fba7313e00c9d688f119d96749f818d9a32dc4dc5a2bc685b"
+    },
+    {
+      "id": "fresh-mucs-12",
+      "dataset": "dianavdavidson/MUCS-Hinglish",
+      "config": "default",
+      "split": "test",
+      "row_idx": 12,
+      "source": "https://www.openslr.org/104/",
+      "license": "CC-BY-SA-4.0",
+      "duration": 5.55,
+      "audio_sha256": "5980e8fd7133e6da4a3079286acd7ad15bdd7c47a99e9dd891f0e990b80f3cd3"
+    },
+    {
+      "id": "fresh-mucs-14",
+      "dataset": "dianavdavidson/MUCS-Hinglish",
+      "config": "default",
+      "split": "test",
+      "row_idx": 14,
+      "source": "https://www.openslr.org/104/",
+      "license": "CC-BY-SA-4.0",
+      "duration": 3.55,
+      "audio_sha256": "45758f8f33514f555634e386b2b37a7d03fecd7174acf5091a05d8aa4894f55b"
+    }
+  ]
+}

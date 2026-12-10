@@ -115,6 +115,27 @@ test('voice setup retains speaker identities while removing setup words from the
   assert.deepEqual(result.transcript.map(({ id }) => id), [1, 2]);
 });
 
+test('verified acoustic roles do not depend on recognizing the setup words', () => {
+  const lines = [
+    { id: 1, start: 12, end: 15, speaker: 1, text: 'How are you feeling?' },
+    { id: 2, start: 15, end: 19, speaker: 2, text: 'I do not feel dizzy.' },
+    { id: 3, start: 19, end: 21, speaker: -1, text: 'Unclear words' },
+  ];
+  const result = consultationOnly(lines, [], 12, true);
+  assert.deepEqual(result.review.map(({ speaker }) => speaker), ['Doctor', 'Patient', 'Unconfirmed']);
+  assert.deepEqual(consultationOnly(lines, [], 12).review.map(({ speaker }) => speaker), ['Unconfirmed', 'Unconfirmed', 'Unconfirmed']);
+});
+
+test('uncertain recognized wording stays flagged through snapshot and case-history grouping', () => {
+  const lines = snapshot([{ speaker: 1, start: 3, end: 5, text: 'No pain.', requiresReview: true }]);
+  assert.equal(lines[0].requiresReview, true);
+  const saved = consultationOnly(lines, [], 3, true);
+  assert.equal(saved.transcript[0].requiresReview, true);
+  assert.equal(saved.review[0].textConfirmed, false);
+  const draft = applyDraft([{ ...saved.review[0], textConfirmed: true }], { passages: [{ id: 1, section: 0 }] });
+  assert.equal(draft[0].textConfirmed, true);
+});
+
 test('microphone worklet preserves duration, applies input boost and reports clipping', () => {
   for (const [inputRate, gain] of [[16000, 2], [44100, 1], [48000, 4]]) {
     const events: unknown[] = [];

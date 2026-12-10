@@ -49,6 +49,7 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
   const [selected, setSelected] = useState<SavedSession | null>(null);
   const [review, setReview] = useState<ReviewLine[]>([]);
   const [live, setLive] = useState<Segment[]>([]);
+  const [liveRolesVerified, setLiveRolesVerified] = useState(false);
   const [provisional, setProvisional] = useState('');
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [device, setDevice] = useState('');
@@ -82,6 +83,7 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
   const microphonePreviewUrl = useRef<string | undefined>(undefined);
   const microphoneCheckTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const latestVoiceSamples = useRef<VoiceSample[]>([]);
+  const verifiedSpeakerRoles = useRef(false);
   const active = useRef(false);
   const mounted = useRef(false);
   const operation = useRef(false);
@@ -135,8 +137,8 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
     return () => window.removeEventListener('beforeunload', warn);
   }, [warnOnExit]);
   const demoExample = demoExampleFor(patient);
-  const consultation = consultationOnly(live, voiceSamples, calibrationSeconds);
-  const lines = example ? demoExample?.transcript ?? [] : selected?.transcript ?? (consultationStarted ? consultation.transcript : []);
+  const consultation = consultationOnly(live, voiceSamples, calibrationSeconds, liveRolesVerified);
+  const lines: Segment[] = example ? demoExample?.transcript ?? [] : selected?.transcript ?? (consultationStarted ? consultation.transcript : []);
   const soundSource = example ? `${endpoint}?action=example&patient=${encodeURIComponent(patient)}` : localAudio ??
     (selected?.hasAudio ? sessionUrl(selected.id, 'audio') : undefined);
   const playback = useCompleteRecording(soundSource);
@@ -150,6 +152,7 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
     setSelected(session && { ...session, hasAudio });
     setReview(session?.review ?? []);
     setLive([]);
+    setLiveRolesVerified(false);
     setProvisional('');
     setDuration(0);
     setExample(false);
@@ -161,6 +164,7 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
     calibrationOffset.current = 0;
     started.current = false;
     latestVoiceSamples.current = [];
+    verifiedSpeakerRoles.current = false;
     setPlaybackError('');
     clearAudio();
     pending.current = null;
@@ -253,11 +257,11 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
     });
   }
 
-  const updateLive = (segments: Segment[], buffer: string) => { setLive(segments); setProvisional(buffer); };
+  const updateLive = (segments: Segment[], buffer: string, verified = false) => { verifiedSpeakerRoles.current = verified; setLiveRolesVerified(verified); setLive(segments); setProvisional(buffer); };
   const serviceInterrupted = () => setError('Speech service disconnected. Calmed is keeping the audio. Finish and retry transcription.');
   async function connect(id: string) {
     const { ticket } = await api<{ ticket: string }>(sessionUrl(id, 'ticket'), 'POST');
-    return speechSocket(ticket, updateLive, serviceInterrupted);
+    return speechSocket(ticket, updateLive, serviceInterrupted, (message) => setError((current) => current ? `${current} ${message}` : message));
   }
   async function refresh() {
     setHistory(await api<SavedSession[]>(`${endpoint}?patient=${encodeURIComponent(patient)}`));
@@ -267,9 +271,10 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
     const saved = await api<SavedSession>(sessionUrl(id, 'transcript'), 'POST', {
       transcript, voiceSamples: latestVoiceSamples.current,
       calibrationSeconds: calibrationOffset.current,
+      verifiedSpeakerRoles: verifiedSpeakerRoles.current,
     }).catch(async (error) => {
       const current = await api<SavedSession>(sessionUrl(id)).catch(() => null);
-      if (current?.transcript) return current;
+      if (current?.transcript?.length) return current;
       throw error;
     });
     select(saved, true);
@@ -286,7 +291,7 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
     if (!voiceSample) {
       setVoiceSample({ role, start: at });
       setError('');
-      setNotice(`Only the ${role.toLowerCase()} should speak now. Say “I’m doing the microphone check. Can you hear me clearly?” Then save the sample.`);
+      setNotice(`Only the ${role.toLowerCase()} should speak now for six to ten seconds. Say “I’m doing the microphone check. Can you hear me clearly? This is how I normally speak in a conversation.” Then save the sample.`);
       return;
     }
     if (at - voiceSample.start < 3 || at - voiceSample.start > 15) {
@@ -299,6 +304,15 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
     setVoiceSamples(samples);
     setVoiceSample(null);
     setError('');
+    if (samples.length === 2 && socket.current) {
+      setNotice('Checking whether the two voices can be distinguished…');
+      const result = await socket.current.enroll(samples, at);
+      if (!result.separable) {
+        setError(result.warnings.join(' '));
+        setNotice('Samples captured. Record clearer samples from two people, or review speaker roles manually.');
+        return;
+      }
+    }
     setNotice(`${role} voice registered for this session. ${voiceSamples.length ? 'Press Begin consultation when ready.' : 'Next, register the patient.'}`);
   }
 
@@ -343,7 +357,7 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
       objectUrl.current = URL.createObjectURL(wav([await consultationAudio.arrayBuffer()], consultationAudio.size));
       setLocalAudio(objectUrl.current);
       // Keep the capture recoverable even if recognition fails while draining.
-      const final = socket.current?.finish();
+      const final = socket.current?.finish(latestVoiceSamples.current, calibrationOffset.current);
       void final?.catch(() => {});
       await api(sessionUrl(id, 'audio') + `&calibrationSeconds=${calibrationOffset.current}`, 'PUT', recording);
       setSelected((current) => current && { ...current, hasAudio: true });
@@ -430,10 +444,10 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
           await api(sessionUrl(id, 'audio') + `&calibrationSeconds=${calibrationOffset.current}`, 'PUT', recording);
           setSelected((current) => current && { ...current, hasAudio: true });
         }
-        if (pendingTranscript.current) { await persistTranscript(id, pendingTranscript.current); return; }
+        if (pendingTranscript.current?.length) { await persistTranscript(id, pendingTranscript.current); return; }
         socket.current = await connect(id);
         await replay(recording, socket.current.send);
-        await persistTranscript(id, await socket.current.finish());
+        await persistTranscript(id, await socket.current.finish(latestVoiceSamples.current, calibrationOffset.current));
       } finally {
         socket.current?.close();
         socket.current = null;
@@ -473,7 +487,8 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
   }
 
   function changeLine(id: number, edit: Partial<ReviewLine>) {
-    setReview((current) => current.map((entry) => entry.id === id ? { ...entry, ...edit } : entry));
+    setReview((current) => current.map((entry) => entry.id === id ? { ...entry, ...edit,
+      ...('correction' in edit && entry.textConfirmed !== undefined ? { textConfirmed: false } : {}) } : entry));
   }
 
   function renderPassages(items: Segment[], render: (line: Segment) => ReactNode) {
@@ -482,9 +497,12 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
 
   const labels = [...new Set(lines.map((line) => line.speaker))].filter((speaker) => speaker > 0);
   const reviewable = !!selected?.transcript?.length && !selected.approvedAt && !example && unlocked;
+  const needsTranscription = !!selected?.hasAudio && !selected.transcript?.length;
   const changingPatient = !unlocked || !!localAudio || unsavedReview;
   const visit = visits.find(({ patientId }) => patientId === patient);
   const needsVoiceReview = review.some((entry) => entry.section !== null && entry.speaker === 'Unconfirmed');
+  const wordingChecks = new Set(lines.filter((line) => line.requiresReview).map((line) => line.id));
+  const needsWordingReview = review.some((entry) => entry.section !== null && wordingChecks.has(entry.id) && entry.textConfirmed !== true);
   const visibleReview = !example && !selected?.transcript && consultationStarted ? consultation.review : review;
   const byId = new Map(visibleReview.map((entry) => [entry.id, entry]));
 
@@ -525,10 +543,10 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
           </details>
         )}
       </section>
-      {!example && !selected?.transcript && <section className={panel} aria-label="Microphone controls">
+      {!example && !selected?.transcript?.length && <section className={panel} aria-label="Microphone controls">
         <h2 className="mb-3 text-lg font-bold">2. Record the visit</h2>
         <div className="flex flex-wrap items-center gap-2">
-          {unlocked && !localAudio && !(selected?.hasAudio && !selected.transcript) &&
+          {unlocked && !localAudio && !needsTranscription &&
             <button className={primary} disabled={changingPatient || !patient} onClick={start}><Mic size={17} className="mr-1 inline" aria-hidden /> Start recording</button>}
           {mode === 'recording' && consultationStarted && <button className={control} disabled={busy || !!voiceSample} onClick={() => void run(async () => {
             await capture.current?.flush('pause'); setMode('paused');
@@ -539,12 +557,12 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
           )}
           {(mode === 'recording' || mode === 'paused') && !consultationStarted && selected &&
             <button className={control} disabled={busy} onClick={() => void run(() => finish(selected.id))}>Cancel voice setup</button>}
-          {unlocked && selected && (localAudio || selected.hasAudio && !selected.transcript) &&
+          {unlocked && selected && (localAudio || needsTranscription) &&
             <button className={primary} onClick={retry}>Retry transcription</button>}
           <span role="status" className="text-sm font-medium text-slate-700">{mode === 'processing' ? 'Processing recording…' : mode === 'checking' ? 'Checking input' : !consultationStarted && (mode === 'recording' || mode === 'paused') ? 'Voice setup' : mode === 'recording' ? 'Recording consultation' : mode === 'paused' && consultationStarted ? 'Paused' : busy ? 'Working…' : ''}</span>
           {consultationStarted && <span className="font-mono text-sm">{clock(Math.max(0, duration - calibrationSeconds))}</span>}
         </div>
-        <p className="mt-2 text-sm text-slate-600">Live Hindi appears in Roman letters, such as “aap kaise hain”.</p>
+        <p className="mt-2 text-sm text-slate-600">Speak naturally in Hindi, English, or both. The live text is a draft; finishing checks the complete recording and speaker samples.</p>
         <details className="mt-3" open={mode === 'checking' || !!microphonePreview || undefined}>
           <summary className="cursor-pointer py-2 text-sm font-semibold text-teal-800">Microphone settings</summary>
           <div className="flex flex-wrap items-end gap-3">
@@ -581,7 +599,7 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
         </details>
         {(mode === 'recording' || mode === 'paused') && !consultationStarted && <div className="mt-3 space-y-2 rounded-lg bg-teal-50 p-3 text-teal-950">
           <p className="font-semibold">{voiceSample ? `Only the ${voiceSample.role.toLowerCase()} should speak now` : voiceSamples.length === 2 ? 'Both voice samples are ready' : skipVoiceSamples ? 'Ready to begin with manual speaker review' : voiceSamples.length ? 'Now sample the patient’s voice' : 'Help Calmed tell the two voices apart'}</p>
-          <p className="text-sm">Each person speaks alone for 3–15 seconds. These samples identify the voices for this visit and are removed from the saved consultation.</p>
+          <p className="text-sm">Use two different people. Each speaks alone for six to ten seconds (three seconds minimum). These samples help identify voices for this visit and are removed from the saved consultation.</p>
           <div className="flex flex-wrap gap-2">
             {voiceSample ? <>
               <button className={control} disabled={busy} onClick={() => void run(() => markVoice(voiceSample.role))}>Save {voiceSample.role.toLowerCase()} sample</button>
@@ -593,7 +611,12 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
                 capture.current?.resume(); setMode('recording'); await markVoice(voiceSamples.length ? 'Patient' : 'Doctor');
               })}>{voiceSamples.length ? 'Sample patient voice' : 'Sample doctor voice'}</button>}
               {(voiceSamples.length === 2 || skipVoiceSamples) && <button className={primary} disabled={busy} onClick={() => void run(beginConsultation)}>Begin consultation</button>}
-              {voiceSamples.length < 2 && !skipVoiceSamples && <button className={control} disabled={busy} onClick={() => setSkipVoiceSamples(true)}>Skip voice samples</button>}
+              {voiceSamples.length > 0 && selected && <button className={control} disabled={busy} onClick={() => void run(async () => {
+                await finish(selected.id); afterOperation.current = start;
+              })}>Record samples again</button>}
+              {voiceSamples.length < 2 && !skipVoiceSamples && <button className={control} disabled={busy} onClick={() => {
+                latestVoiceSamples.current = []; setVoiceSamples([]); setSkipVoiceSamples(true);
+              }}>Skip voice samples</button>}
             </>}
           </div>
         </div>}
@@ -650,6 +673,11 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
                   <span className="font-medium text-slate-700">{entry?.speaker && entry.speaker !== 'Unconfirmed' ? entry.speaker : line.speaker > 0 ? `Speaker ${line.speaker}` : 'Unclear speaker'}</span>
                 </div>
                 <p className="whitespace-pre-wrap text-sm text-slate-900">{line.text}</p>
+                {line.requiresReview && entry && <label className="flex items-center gap-2 text-sm font-medium text-amber-900">
+                  <input type="checkbox" checked={entry.textConfirmed === true} disabled={!reviewable}
+                    onChange={(event) => changeLine(line.id, { textConfirmed: event.target.checked })} />
+                  I checked this wording against the recording
+                </label>}
                 {entry?.correction && !reviewable && <p className="text-sm text-teal-900">Reviewed wording · {entry.correction}</p>}
                 {entry && reviewable && <details open={entry.section === null || !!entry.correction || undefined}>
                   <summary className="cursor-pointer py-1 text-sm font-semibold text-teal-800">{entry.section === null ? 'Excluded · review or restore' : 'Edit this line'}</summary>
@@ -682,9 +710,10 @@ export default function CaseHistory({ patients, initialPatient, visits, medicine
         {selected?.transcript && !selected.approvedAt && !example && <div className="my-3 flex flex-wrap gap-2">
           <button className={control} disabled={!reviewable} onClick={draft}>Organize with AI</button>
           <button className={control} disabled={!reviewable} onClick={() => save(false)}>Save review</button>
-          <button className={primary} disabled={!reviewable || needsVoiceReview} onClick={() => save(true)}>Approve case history</button>
+          <button className={primary} disabled={!reviewable || needsVoiceReview || needsWordingReview} onClick={() => save(true)}>Approve case history</button>
         </div>}
         {reviewable && needsVoiceReview && <p className="mt-2 text-sm text-slate-700">Confirm the speaker on each included line before approving.</p>}
+        {reviewable && needsWordingReview && <p className="mt-2 text-sm text-amber-900">Replay and check the highlighted wording before approving.</p>}
         {sections.map((section, i) => {
           const kept = lines.filter((line) => byId.get(line.id)?.section === i);
           return kept.length > 0 && <div className="mt-4" key={section}>
